@@ -55,9 +55,22 @@ def create_model(model_type: str, model_name: str, args, device: str = None) -> 
         # Uses LocalLLM with fastchat
         if device is None:
             device = 'cuda'
+        
+        # fastchat's load_model only accepts 'cuda' or 'cpu', not 'cuda:X'
+        # If specific GPU indices are provided (e.g., 'cuda:4'), extract them
+        # and set CUDA_VISIBLE_DEVICES to target those GPUs
+        actual_device = device
+        if isinstance(device, str) and device.startswith('cuda:'):
+            try:
+                gpu_indices = device.split(':')[1]  # Extract '4' from 'cuda:4'
+                os.environ['CUDA_VISIBLE_DEVICES'] = gpu_indices
+                actual_device = 'cuda'
+            except (IndexError, ValueError):
+                pass  # Invalid format, use device as-is
+        
         return LocalLLM(
             model_path=model_name,
-            device=device,
+            device=actual_device,
             num_gpus=getattr(args, 'num_gpus', 1),
             max_gpu_memory=getattr(args, 'max_gpu_memory', None),
             dtype=getattr(args, 'dtype_torch', torch.float16),

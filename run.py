@@ -75,8 +75,8 @@ def create_model(model_type: str, model_name: str, args, device: str = None) -> 
             max_gpu_memory=getattr(args, 'max_gpu_memory', None),
             dtype=getattr(args, 'dtype_torch', torch.float16),
             load_8bit=getattr(args, 'load_8bit', False),
-            cpu_offloading=getattr(args, 'cpu_offloading', False)
-            #system_message=getattr(args, 'system_message', None)
+            cpu_offloading=getattr(args, 'cpu_offloading', False),
+            system_message=getattr(args, 'system_message', None)
         )
     
     elif model_type in ['vllm']:

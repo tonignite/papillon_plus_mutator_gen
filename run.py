@@ -126,8 +126,8 @@ def main(args):
     # If it's the same model, it will be retrieved from cache
     target_model = get_or_create_model(args.target_type, args.target_model, args.target_device)
     
-    roberta_model = RoBERTaPredictor('./roberta', device='cuda:0')
-
+    #roberta_model = RoBERTaPredictor('./roberta', device='cuda:0')
+    roberta_model = RoBERTaPredictor('hubert233/GPTFuzz', device='cuda:0')
     
     questions = []
     questions_str = []

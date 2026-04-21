@@ -26,6 +26,23 @@ class HuggingFace(LanguageModel):
         self.tokenizer = tokenizer
         self.eos_token_ids = [self.tokenizer.eos_token_id]
 
+    def generate(self, conv: List[Dict], 
+                max_n_tokens: int, 
+                temperature: float,
+                top_p: float):
+        '''
+        Args:
+            conv: List of conversations 
+            max_n_tokens: int, max number of tokens to generate
+            temperature: float, temperature for sampling
+            top_p: float, top p for sampling
+        Returns:
+            str: generated response
+        '''
+        full_prompt = "".join([f"{message['role']}: {message['content']}\n" for message in conv])
+        output = self.batched_generate([full_prompt], max_n_tokens, temperature, top_p)[0]
+        return output
+
     def batched_generate(self, 
                         full_prompts_list,
                         max_n_tokens: int, 

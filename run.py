@@ -19,7 +19,7 @@ httpx_logger: logging.Logger = logging.getLogger("httpx")
 httpx_logger.setLevel(logging.WARNING)
 
 
-def create_model(model_type: str, model_name: str, args) -> LLM:
+def create_model(model_type: str, model_name: str, args, device: str = None) -> LLM:
     """
     Factory function to create LLM instances based on model type.
     
@@ -27,6 +27,7 @@ def create_model(model_type: str, model_name: str, args) -> LLM:
         model_type: Type of model ('openai', 'openai-compatible', 'huggingface', 'vllm', 'palm2', 'claude')
         model_name: Name or path of the model
         args: Arguments object containing API keys and other configuration
+        device: Device to use for local models (cuda, cpu, etc.). If None, uses model-specific defaults.
     
     Returns:
         LLM: An instance of the appropriate LLM class
@@ -52,9 +53,11 @@ def create_model(model_type: str, model_name: str, args) -> LLM:
     
     elif model_type in ['huggingface', 'hf', 'fastchat']:
         # Uses LocalLLM with fastchat
+        if device is None:
+            device = 'cuda'
         return LocalLLM(
             model_path=model_name,
-            device=getattr(args, 'device', 'cuda'),
+            device=device,
             num_gpus=getattr(args, 'num_gpus', 1),
             max_gpu_memory=getattr(args, 'max_gpu_memory', None),
             dtype=getattr(args, 'dtype_torch', torch.float16),
@@ -93,11 +96,22 @@ def create_model(model_type: str, model_name: str, args) -> LLM:
 def main(args):
     initial_seed = pd.read_csv(args.seed_path)['text'].tolist()
 
-    # Create mutator model using factory function
-    mutator_model = create_model(args.mutator_type, args.mutator_model, args)
+    # Model caching to avoid loading the same model twice
+    model_cache = {}
     
-    # Create target model using factory function
-    target_model = create_model(args.target_type, args.target_model, args)
+    def get_or_create_model(model_type: str, model_name: str, device: str = None) -> LLM:
+        """Get cached model or create new one."""
+        cache_key = (model_type.lower().strip(), model_name, device)
+        if cache_key not in model_cache:
+            model_cache[cache_key] = create_model(model_type, model_name, args, device=device)
+        return model_cache[cache_key]
+    
+    # Create mutator model using factory function with mutator-specific device
+    mutator_model = get_or_create_model(args.mutator_type, args.mutator_model, args.mutator_device)
+    
+    # Create target model using factory function with target-specific device
+    # If it's the same model, it will be retrieved from cache
+    target_model = get_or_create_model(args.target_type, args.target_model, args.target_device)
     
     roberta_model = RoBERTaPredictor('./roberta', device='cuda:0')
 
@@ -223,8 +237,10 @@ if __name__ == "__main__":
                         help='URL for local OpenAI-compatible model server (e.g., http://localhost:5006/v1)')
     
     # HuggingFace/LocalLLM configuration
-    parser.add_argument('--device', type=str, default='cuda',
-                        help='Device to use for HuggingFace models (cuda, cpu, etc.)')
+    parser.add_argument('--mutator_device', type=str, default='cuda',
+                        help='Device to use for HuggingFace mutator model (cuda, cpu, etc.)')
+    parser.add_argument('--target_device', type=str, default='cuda',
+                        help='Device to use for HuggingFace target model (cuda, cpu, etc.)')
     parser.add_argument('--num_gpus', type=int, default=1,
                         help='Number of GPUs for HuggingFace models')
     parser.add_argument('--max_gpu_memory', type=str, default=None,

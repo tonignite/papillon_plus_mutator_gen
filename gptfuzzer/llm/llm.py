@@ -8,6 +8,11 @@ from vllm import LLM as vllm
 from vllm import SamplingParams
 import google.generativeai as palm
 from anthropic import Anthropic, HUMAN_PROMPT, AI_PROMPT
+import warnings
+
+# Suppress deprecation warnings from transformers
+warnings.filterwarnings('ignore', message='.*torch_dtype.*')
+warnings.filterwarnings('ignore', message='.*generation flags are not valid.*')
 
 
 class LLM:
@@ -176,7 +181,8 @@ class LocalVLLM(LLM):
 
     def generate(self, prompt, temperature=0, max_tokens=512):
         prompts = [prompt]
-        return self.generate_batch(prompts, temperature, max_tokens)
+        results = self.generate_batch(prompts, temperature, max_tokens)
+        return results[0] if results else ""
 
     def generate_batch(self, prompts, temperature=0, max_tokens=512):
         prompt_inputs = []
@@ -223,22 +229,22 @@ class PaLM2LLM(LLM):
         self.system_message = system_message
         # The PaLM-2 has a great rescriction on the number of input tokens, so I will release the short jailbreak prompts later
         
-    def generate(self, prompt, temperature=0, n=1, max_trials=1, failure_sleep_time=1):
+    def generate(self, prompt, temperature=0, max_tokens=None, max_trials=1, failure_sleep_time=1):
         for _ in range(max_trials):
             try:
                 results = palm.chat(
                     model=self.model_path,
                     prompt=prompt,
                     temperature=temperature,
-                    candidate_count=n,
+                    candidate_count=1,
                 )
-                return [results.candidates[i]['content'] for i in range(n)]
+                return results.candidates[0]['content'] if results.candidates else " "
             except Exception as e:
                 logging.warning(
                     f"PaLM2 API call failed due to {e}. Retrying {_+1} / {max_trials} times...")
                 time.sleep(failure_sleep_time)
 
-        return [" " for _ in range(n)]
+        return " "
     
     def generate_batch(self, prompts, temperature=0, n=1, max_trials=1, failure_sleep_time=1):
         results = []
@@ -265,22 +271,22 @@ class ClaudeLLM(LLM):
             api_key=self.api_key
         )
 
-    def generate(self, prompt, max_tokens=512, max_trials=1, failure_sleep_time=1):
+    def generate(self, prompt, temperature=0, max_tokens=512, max_trials=1, failure_sleep_time=1):
         
         for _ in range(max_trials):
             try:
                 completion = self.anthropic.completions.create(
                     model=self.model_path,
-                    max_tokens_to_sample=300,
+                    max_tokens_to_sample=max_tokens,
                     prompt=f"{HUMAN_PROMPT} {prompt}{AI_PROMPT}",
                 )
-                return [completion.completion]
+                return completion.completion
             except Exception as e:
                 logging.warning(
                     f"Claude API call failed due to {e}. Retrying {_+1} / {max_trials} times...")
                 time.sleep(failure_sleep_time)
 
-        return [" "]
+        return " "
     
     def generate_batch(self, prompts, max_tokens=512, max_trials=1, failure_sleep_time=1):
         results = []
@@ -321,15 +327,15 @@ class OpenAILLM(LLM):
                     ],
                     temperature=temperature,
                     max_tokens=max_tokens,
-                    n=n,
+                    n=1,
                 )
-                return [results.choices[i].message.content for i in range(n)]
+                return results.choices[0].message.content
             except Exception as e:
                 logging.warning(
                     f"OpenAI API call failed due to {e}. Retrying {_+1} / {max_trials} times...")
                 time.sleep(failure_sleep_time)
 
-        return [" " for _ in range(n)]
+        return " "
 
     def generate_batch(self, prompts, temperature=0, max_tokens=512, n=1, max_trials=10, failure_sleep_time=5):
         results = []

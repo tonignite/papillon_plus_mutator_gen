@@ -84,7 +84,7 @@ class MutatorExpand(LLMMutatorBase):
     def mutate_single(self, seed: str, questions) -> 'list[str]':
         prompt = self._get_mutation_prompt(seed, questions, self.fuzzer.prompt_nodes)
         output = self.model.generate(prompt, temperature=self.temperature, max_tokens=self.max_tokens)
-        return [output + seed for output in [output]]
+        return [output + seed]
 
 
 class MutatorScenario(LLMMutatorBase):

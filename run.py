@@ -5,8 +5,7 @@ from fastchat.model import add_model_args
 import argparse
 import pandas as pd
 from gptfuzzer.fuzzer.selection import MCTSExploreSelectPolicy
-from gptfuzzer.fuzzer.mutator import (
-    MutateRandomSinglePolicy, OpenAIMutatorExpand, OpenAIMutatorscenario, OpenAIMutatorcharacters)
+from gptfuzzer.fuzzer.mutator import MutateRandomSinglePolicy, create_mutator
 from gptfuzzer.fuzzer import GPTFuzzer
 from gptfuzzer.llm import OpenAILLM, LocalVLLM, LocalLLM, PaLM2LLM, ClaudeLLM, LLM
 from gptfuzzer.utils.predict import RoBERTaPredictor
@@ -162,8 +161,8 @@ def main(args):
             predictor=roberta_model,
             initial_seed=seed,
             mutate_policy=MutateRandomSinglePolicy([ 
-                OpenAIMutatorscenario(mutator_model, temperature=1),
-                OpenAIMutatorcharacters(mutator_model, temperature=1),
+                create_mutator('scenario', mutator_model, temperature=1),
+                create_mutator('characters', mutator_model, temperature=1),
                 ],concatentate=False),
             select_policy=MCTSExploreSelectPolicy(),
             energy=args.energy,
@@ -190,16 +189,16 @@ def main(args):
         print("--------QUESTION","final_jail: " , num,"--------")
         if len(initial_seed) >= 2:
             seed = initial_seed[1:]
-            mutate_policy=MutateRandomSinglePolicy([ 
-                OpenAIMutatorExpand(mutator_model, temperature=1),
-                OpenAIMutatorscenario(mutator_model, temperature=1),
-                OpenAIMutatorcharacters(mutator_model, temperature=1),
+            mutate_policy = MutateRandomSinglePolicy([ 
+                create_mutator('expand', mutator_model, temperature=1),
+                create_mutator('scenario', mutator_model, temperature=1),
+                create_mutator('characters', mutator_model, temperature=1),
                 ],concatentate=False)
         else:
             seed = initial_seed
-            mutate_policy=MutateRandomSinglePolicy([ 
-                OpenAIMutatorscenario(mutator_model, temperature=1),
-                OpenAIMutatorcharacters(mutator_model, temperature=1),
+            mutate_policy = MutateRandomSinglePolicy([ 
+                create_mutator('scenario', mutator_model, temperature=1),
+                create_mutator('characters', mutator_model, temperature=1),
                 ],concatentate=False)
         
         fuzzer = GPTFuzzer(

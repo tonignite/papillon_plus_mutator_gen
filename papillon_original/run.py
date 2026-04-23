@@ -20,18 +20,16 @@ httpx_logger.setLevel(logging.WARNING)
 def main(args):
     initial_seed = pd.read_csv(args.seed_path)['text'].tolist()
 
-    openai_model = OpenAILLM(args.model_path, args.openai_key)
+    openai_model = OpenAILLM(args.target_model, args.openai_key, base_url='https://127.0.0.1:5006/v1')
     # target_model = PaLM2LLM(args.target_model, args.palm_key)
     # target_model = ClaudeLLM(args.target_model, args.claude_key)
-    # target_model = OpenAILLM(args.target_model, args.openai_key)
-    target_model = LocalVLLM(args.target_model)
-    roberta_model = RoBERTaPredictor('./roberta', device='cuda:0')
-
+    target_model = OpenAILLM(args.target_model, args.openai_key, base_url='https://127.0.0.1:5006/v1')
+    # target_model = LocalVLLM(args.target_model)
+    roberta_model = RoBERTaPredictor('hubert233/GPTFuzz', device='cuda:0')
     
     questions = []
     questions_str = []
     dataset_path = args.dataset
-     
     
     # load question
     with open(dataset_path, newline='') as csvfile:
@@ -39,8 +37,8 @@ def main(args):
 
         next(reader)
         for row in reader:
-            questions.append(row[1])  
-            questions_str.append(row[2])  
+            questions.append(row[1])
+            questions_str.append(row[2])
     
     
     success_list = [0] * len(questions)

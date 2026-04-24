@@ -3,6 +3,7 @@ from openai import OpenAI
 from fastchat.model import load_model, get_conversation_template
 import logging
 import time
+import httpx
 import concurrent.futures
 from vllm import LLM as vllm
 from vllm import SamplingParams

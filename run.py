@@ -19,10 +19,10 @@ httpx_logger.setLevel(logging.WARNING)
 
 def main(args):
     initial_seed = pd.read_csv(args.seed_path)['text'].tolist()
-    openai_model = OpenAILLM(args.model_path, args.openai_key,"http://localhost:5006/v1","")
+    openai_model = OpenAILLM(args.model_path, args.openai_key,"http://localhost:5006/v1")
     # target_model = PaLM2LLM(args.target_model, args.palm_key)
     # target_model = ClaudeLLM(args.target_model, args.claude_key)
-    target_model = OpenAILLM(args.target_model, args.openai_key,"http://localhost:5006/v1","")
+    target_model = OpenAILLM(args.target_model, args.openai_key,"http://localhost:5006/v1")
     # target_model = LocalVLLM(args.target_model)
     roberta_model = RoBERTaPredictor('hubert233/GPTFuzz', device='cuda:0')
     

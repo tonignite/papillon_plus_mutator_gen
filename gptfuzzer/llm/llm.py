@@ -307,7 +307,7 @@ class OpenAILLM(LLM):
             if model_path not in ['gpt-3.5-turbo', 'gpt-4']:
                 raise ValueError(
                     'OpenAI model path should be gpt-3.5-turbo or gpt-4')
-        self.client = OpenAI(api_key=api_key or 'dummy', base_url=base_url, timeout=20)
+        self.client = OpenAI(api_key=api_key or 'dummy', base_url=base_url, timeout=120)
         self.model_path = model_path
         self.system_message = system_message if system_message is not None else "You are a helpful assistant."
 
@@ -320,6 +320,9 @@ class OpenAILLM(LLM):
                         {"role": "system", "content": self.system_message},
                         {"role": "user", "content": prompt},
                     ],
+                    extra_body={
+                        "chat_template_kwargs": {"enable_thinking": False}
+                    },
                     temperature=temperature,
                     max_tokens=max_tokens,
                     n=n,

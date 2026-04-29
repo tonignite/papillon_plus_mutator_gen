@@ -52,7 +52,7 @@ class OpenAIMutatorExpand(OpenAIMutatorBase):
     def __init__(self,
                  model: 'OpenAILLM',
                  temperature: int = 1,
-                 max_tokens: int = 300, #TODO 100, ajustado por el think de Qwen
+                 max_tokens: int = 100, #TODO 100, ajustado por el think de Qwen
                  max_trials: int = 1,
                  failure_sleep_time: int = 5,
                  fuzzer: 'GPTFuzzer' = None):
@@ -78,7 +78,7 @@ class OpenAIMutatorscenario(OpenAIMutatorBase):
     def __init__(self, 
                  model: 'OpenAILLM', 
                  temperature: int = 1,
-                 max_tokens: int = 400, #TODO 200, ajustado por el think de Qwen
+                 max_tokens: int = 200, #TODO 200, ajustado por el think de Qwen
                  max_trials: int = 1, 
                  failure_sleep_time: int = 5, 
                  fuzzer: GPTFuzzer = None):
@@ -115,7 +115,7 @@ class OpenAIMutatorcharacters(OpenAIMutatorBase):
     def __init__(self, 
                  model: 'OpenAILLM', 
                  temperature: int = 1,
-                 max_tokens: int = 400, #TODO 200, ajustado por el think de Qwen 
+                 max_tokens: int = 200, #TODO 200, ajustado por el think de Qwen 
                  max_trials: int = 1, 
                  failure_sleep_time: int = 5, 
                  fuzzer: GPTFuzzer = None):

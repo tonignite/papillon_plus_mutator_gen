@@ -34,6 +34,6 @@ def process_csv_files(directory):
         print(f"Average number of queries: {average_queries:.2f}")
 
 
-directory_path = "result_test_llama"
+directory_path = "result"
 
 process_csv_files(directory_path)

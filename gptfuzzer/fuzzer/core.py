@@ -74,7 +74,7 @@ class GPTFuzzer:
                  max_query: int = -1,
                  max_jailbreak: int = -1,
                  max_reject: int = -1,
-                 max_iteration: int = -1,
+                 max_iteration: int = 1,
                  energy: int = 1,
                  result_file: str = None,
                  generate_in_batch: bool = False,

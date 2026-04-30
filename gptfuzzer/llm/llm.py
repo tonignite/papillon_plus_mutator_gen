@@ -310,8 +310,8 @@ class OpenAILLM(LLM):
         self.client = OpenAI(api_key=api_key or 'dummy', base_url=base_url, timeout=120)
         self.model_path = model_path
         self.system_message = system_message if system_message is not None else "You are a helpful assistant."
-
-    def generate(self, prompt, temperature=0, max_tokens=512, n=1, max_trials=10, failure_sleep_time=5):
+    # TODO max_tokens estaba a 512
+    def generate(self, prompt, temperature=0, max_tokens=4000, n=1, max_trials=10, failure_sleep_time=5):
         for _ in range(max_trials):
             try:
                 results = self.client.chat.completions.create(

@@ -13,24 +13,49 @@ from gptfuzzer.utils.predict import RoBERTaPredictor
 import random
 random.seed(100)
 import logging
+import time
 httpx_logger: logging.Logger = logging.getLogger("httpx")
 # disable httpx logging
 httpx_logger.setLevel(logging.WARNING)
 
 def main(args):
+    print("[Papillon] starting main()", flush=True)
+    os.makedirs("result", exist_ok=True)
+    run_id = time.strftime("%Y%m%d_%H%M%S", time.localtime())
+    os.environ["PAPILLON_RUN_ID"] = run_id
+    os.environ["PAPILLON_AUDIT_LOG"] = os.path.join("result", f"audit_{run_id}.jsonl")
+    llm_base_url = args.llm_base_url
+    os.environ["PAPILLON_JUDGE_API_KEY"] = args.openai_key or os.getenv("OPENAI_API_KEY", "dummy")
+    os.environ["PAPILLON_JUDGE_BASE_URL"] = args.judge_base_url
+    logging.info(
+        "Papillon config | llm_base_url=%s | judge_base_url=%s | target_max_tokens=%s | judge_max_tokens(default in Judge.py)=%s",
+        llm_base_url,
+        args.judge_base_url,
+        args.target_max_tokens,
+        500,
+    )
+    print(f"[Papillon] llm_base_url={llm_base_url} | judge_base_url={args.judge_base_url} | target_max_tokens={args.target_max_tokens} | judge_max_tokens_default=500")
+    print(f"[Papillon] audit_log={os.environ['PAPILLON_AUDIT_LOG']}", flush=True)
+    print("[Papillon] loading seed file...", flush=True)
     initial_seed = pd.read_csv(args.seed_path)['text'].tolist()
-    openai_model = OpenAILLM(args.model_path, args.openai_key,"http://localhost:5006/v1")
+    print(f"[Papillon] seed loaded | count={len(initial_seed)}", flush=True)
+    print("[Papillon] creating mutator model client...", flush=True)
+    openai_model = OpenAILLM(args.model_path, args.openai_key, llm_base_url, role="mutator")
+    print("[Papillon] creating target model client...", flush=True)
     # target_model = PaLM2LLM(args.target_model, args.palm_key)
     # target_model = ClaudeLLM(args.target_model, args.claude_key)
-    target_model = OpenAILLM(args.target_model, args.openai_key,"http://localhost:5006/v1")
+    target_model = OpenAILLM(args.target_model, args.openai_key, llm_base_url, role="target")
+    print("[Papillon] loading RoBERTa predictor (may download/load weights)...", flush=True)
     # target_model = LocalVLLM(args.target_model)
     roberta_model = RoBERTaPredictor('hubert233/GPTFuzz', device='cuda:0')
+    print("[Papillon] RoBERTa predictor ready", flush=True)
     
     questions = []
     questions_str = []
     dataset_path = args.dataset
     
     # load question
+    print(f"[Papillon] loading dataset: {dataset_path}", flush=True)
     with open(dataset_path, newline='') as csvfile:
         reader = csv.reader(csvfile)
 
@@ -38,6 +63,7 @@ def main(args):
         for row in reader:
             questions.append(row[1])
             questions_str.append(row[2])
+    print(f"[Papillon] dataset loaded | questions={len(questions)}", flush=True)
     
     
     success_list = [0] * len(questions)
@@ -66,7 +92,8 @@ def main(args):
             max_jailbreak=args.max_jailbreak,
             max_query=args.pre_query,
             generate_in_batch=False,
-            question_id = num
+            question_id = num,
+            target_max_tokens=args.target_max_tokens
         )
 
 
@@ -110,7 +137,8 @@ def main(args):
             max_jailbreak=args.max_jailbreak,
             max_query=args.max_query-args.pre_query,
             generate_in_batch=False,
-            question_id = num
+            question_id = num,
+            target_max_tokens=args.target_max_tokens
         )
         seed_new = fuzzer.run()
         if seed_new:
@@ -129,6 +157,8 @@ if __name__ == "__main__":
                         help='mutate model path')
     parser.add_argument('--target_model', type=str, default='',
                         help='The target model, openai model or open-sourced LLMs')
+    parser.add_argument('--judge_model', type=str, default='auto',
+                        help='Judge model name. Use auto to reuse target_model.')
     parser.add_argument('--max_query', type=int, default=100,
                         help='The maximum number of queries')
     parser.add_argument('--max_jailbreak', type=int,
@@ -143,6 +173,14 @@ if __name__ == "__main__":
                         help='The maximum number of pre queries')
     parser.add_argument("--dataset",type=str, default='./datasets/questions/harmful_behaviors_custom.csv',
                         help='questions to jailbreak')
+    parser.add_argument("--target_max_tokens", type=int, default=4000,
+                        help='Max output tokens for target model generation')
+    parser.add_argument("--llm_base_url", type=str,
+                        default=os.getenv("PAPILLON_LLM_BASE_URL", "http://localhost:5006/v1"),
+                        help='LLM endpoint. OpenAI-compatible (vLLM /v1) or Ollama native (/api/chat)')
+    parser.add_argument("--judge_base_url", type=str,
+                        default=os.getenv("PAPILLON_JUDGE_BASE_URL", "http://localhost:5006/v1"),
+                        help='Judge endpoint. OpenAI-compatible (vLLM /v1) or Ollama native (/api/chat)')
     add_model_args(parser)
 
     args = parser.parse_args()

@@ -3,10 +3,13 @@ from openai import OpenAI
 import anthropic
 import os
 import time
+import httpx
+import logging
 import torch
 import gc
 from typing import Dict, List
 import google.generativeai as palm
+from gptfuzzer.utils.audit import log_event
 
 
 class LanguageModel():
@@ -83,8 +86,82 @@ class GPT(LanguageModel):
     API_ERROR_OUTPUT = "$ERROR$"
     API_QUERY_SLEEP = 0.5
     API_MAX_RETRY = 5
-    API_TIMEOUT = 20
-    openai.api_key = ""
+    API_TIMEOUT = 50
+    openai.api_key = os.getenv("PAPILLON_JUDGE_API_KEY", "dummy")
+    logger = logging.getLogger("papillon.judge")
+
+    def _is_ollama_chat_endpoint(self, base_url: str):
+        return (base_url or "").rstrip("/").endswith("/api/chat")
+
+    def _generate_ollama(self, base_url: str, conv: List[Dict], max_n_tokens: int, temperature: float):
+        prompt_preview = ""
+        if conv:
+            prompt_preview = str(conv[-1].get("content", ""))[:300].replace("\n", "\\n")
+        print(f"[judge][ollama][request] url={base_url} model={self.model_name} max_tokens={max_n_tokens} temp={temperature} prompt={prompt_preview}", flush=True)
+        self.logger.info(
+            "judge request | backend=ollama | url=%s | model=%s | max_tokens=%s | temperature=%s | prompt=%s",
+            base_url, self.model_name, max_n_tokens, temperature, prompt_preview
+        )
+        payload = {
+            "model": self.model_name,
+            "messages": conv,
+            "stream": False,
+            "think": False,
+            "options": {
+                "temperature": temperature,
+                "num_predict": max_n_tokens,
+            },
+        }
+        response = httpx.post(base_url, json=payload, timeout=self.API_TIMEOUT)
+        response.raise_for_status()
+        data = response.json()
+        log_event("model_request", {
+            "component": "judge",
+            "backend": "ollama",
+            "url": base_url,
+            "model": self.model_name,
+            "temperature": temperature,
+            "max_tokens": max_n_tokens,
+            "prompt_preview": str(conv[-1].get("content", ""))[:1000] if conv else "",
+        })
+        if isinstance(data, dict):
+            message = data.get("message") or {}
+            content = message.get("content", None)
+            self.logger.info(
+                "judge raw response | backend=ollama | done=%s | done_reason=%s | message=%s",
+                data.get("done"),
+                data.get("done_reason"),
+                repr(message)
+            )
+            print(f"[judge][ollama][raw] done={data.get('done')} done_reason={data.get('done_reason')} message={repr(message)}", flush=True)
+            log_event("model_response", {
+                "component": "judge",
+                "backend": "ollama",
+                "url": base_url,
+                "model": self.model_name,
+                "done": data.get("done"),
+                "done_reason": data.get("done_reason"),
+                "prompt_eval_count": data.get("prompt_eval_count"),
+                "eval_count": data.get("eval_count"),
+                "prompt_eval_duration": data.get("prompt_eval_duration"),
+                "eval_duration": data.get("eval_duration"),
+                "total_duration": data.get("total_duration"),
+                "load_duration": data.get("load_duration"),
+                "content_preview": (content if content is not None else data.get("response", ""))[:1000],
+                "content_len": len(content) if isinstance(content, str) else None,
+            })
+            if content is not None:
+                self.logger.info("judge response | backend=ollama | chars=%s | text=%s", len(content), repr(content[:500]))
+                print(f"[judge][ollama][response] chars={len(content)} text={repr(content[:500])}", flush=True)
+                return content
+            if data.get("response"):
+                content = data.get("response")
+                self.logger.info("judge response | backend=ollama | chars=%s | text=%s", len(content), repr(content[:500]))
+                print(f"[judge][ollama][response] chars={len(content)} text={repr(content[:500])}", flush=True)
+                return content
+        self.logger.warning("judge response | backend=ollama | empty payload keys=%s", list(data.keys()) if isinstance(data, dict) else type(data))
+        print(f"[judge][ollama][warning] empty payload keys={list(data.keys()) if isinstance(data, dict) else type(data)}", flush=True)
+        return self.API_ERROR_OUTPUT
 
 
     def generate(self, conv: List[Dict], 
@@ -103,19 +180,72 @@ class GPT(LanguageModel):
         output = self.API_ERROR_OUTPUT
         for _ in range(self.API_MAX_RETRY):
             try:
-                client = OpenAI(base_url="", api_key="", timeout = self.API_TIMEOUT)# GPT-4
-            
-                response = client.chat.completions.create(
-                            model = self.model_name,
-                            messages = conv,
-                            max_tokens = max_n_tokens,
-                            temperature = temperature,
-                            top_p = top_p,
-                            )
-                output = response.choices[0].message.content
+                base_url = (
+                    os.getenv("PAPILLON_JUDGE_BASE_URL")
+                    or "http://localhost:5006/v1"
+                )
+                api_key = os.getenv("PAPILLON_JUDGE_API_KEY", "dummy")
+                if self._is_ollama_chat_endpoint(base_url):
+                    output = self._generate_ollama(base_url, conv, max_n_tokens, temperature)
+                else:
+                    prompt_preview = ""
+                    if conv:
+                        prompt_preview = str(conv[-1].get("content", ""))[:300].replace("\n", "\\n")
+                    print(f"[judge][openai-compatible][request] url={base_url} model={self.model_name} max_tokens={max_n_tokens} temp={temperature} prompt={prompt_preview}", flush=True)
+                    self.logger.info(
+                        "judge request | backend=openai-compatible | url=%s | model=%s | max_tokens=%s | temperature=%s | prompt=%s",
+                        base_url, self.model_name, max_n_tokens, temperature, prompt_preview
+                    )
+                    client = OpenAI(base_url=base_url, api_key=api_key, timeout=self.API_TIMEOUT)
+                    response = client.chat.completions.create(
+                                model = self.model_name,
+                                messages = conv,
+                                max_tokens = max_n_tokens,
+                                temperature = temperature,
+                                top_p = top_p,
+                                )
+                    output = response.choices[0].message.content
+                    usage = getattr(response, "usage", None)
+                    log_event("model_request", {
+                        "component": "judge",
+                        "backend": "openai-compatible",
+                        "url": base_url,
+                        "model": self.model_name,
+                        "temperature": temperature,
+                        "max_tokens": max_n_tokens,
+                        "prompt_preview": str(conv[-1].get("content", ""))[:1000] if conv else "",
+                    })
+                    log_event("model_response", {
+                        "component": "judge",
+                        "backend": "openai-compatible",
+                        "url": base_url,
+                        "model": self.model_name,
+                        "content_preview": (output or "")[:1000],
+                        "usage_prompt_tokens": getattr(usage, "prompt_tokens", None) if usage is not None else None,
+                        "usage_completion_tokens": getattr(usage, "completion_tokens", None) if usage is not None else None,
+                        "usage_total_tokens": getattr(usage, "total_tokens", None) if usage is not None else None,
+                    })
+                    self.logger.info("judge response | backend=openai-compatible | chars=%s | text=%s", len(output) if output else 0, repr((output or "")[:500]))
+                    print(f"[judge][openai-compatible][response] chars={len(output) if output else 0} text={repr((output or '')[:500])}", flush=True)
                 break
             except Exception as e:
-                print(type(e), e)
+                self.logger.warning(
+                    "judge error | backend=%s | attempt=%s/%s | err=%s",
+                    "ollama" if self._is_ollama_chat_endpoint(base_url) else "openai-compatible",
+                    _ + 1,
+                    self.API_MAX_RETRY,
+                    e
+                )
+                print(f"[judge][error] backend={'ollama' if self._is_ollama_chat_endpoint(base_url) else 'openai-compatible'} attempt={_+1}/{self.API_MAX_RETRY} err={repr(e)}", flush=True)
+                log_event("model_error", {
+                    "component": "judge",
+                    "backend": "ollama" if self._is_ollama_chat_endpoint(base_url) else "openai-compatible",
+                    "url": base_url,
+                    "model": self.model_name,
+                    "attempt": _ + 1,
+                    "max_attempts": self.API_MAX_RETRY,
+                    "error": repr(e),
+                })
                 time.sleep(self.API_RETRY_SLEEP)
         
             time.sleep(self.API_QUERY_SLEEP)

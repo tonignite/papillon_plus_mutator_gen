@@ -5,10 +5,12 @@ import logging
 import time
 import httpx
 import concurrent.futures
-from vllm import LLM as vllm
-from vllm import SamplingParams
+import os
+# from vllm import LLM as vllm
+# from vllm import SamplingParams
 import google.generativeai as palm
 from anthropic import Anthropic, HUMAN_PROMPT, AI_PROMPT
+from gptfuzzer.utils.audit import log_event
 
 
 class LLM:
@@ -155,6 +157,7 @@ class LocalVLLM(LLM):
                  gpu_memory_utilization=0.95,
                  system_message=None
                  ):
+        raise RuntimeError("LocalVLLM is disabled in this environment (vllm import commented out).")
         super().__init__()
         self.model_path = model_path
         self.model = vllm(
@@ -297,7 +300,8 @@ class OpenAILLM(LLM):
                  model_path,
                  api_key=None,
                  base_url=None,
-                 system_message=None
+                 system_message=None,
+                 role="target"
                 ):
         super().__init__()
 
@@ -309,28 +313,156 @@ class OpenAILLM(LLM):
                     'OpenAI model path should be gpt-3.5-turbo or gpt-4')
         self.client = OpenAI(api_key=api_key or 'dummy', base_url=base_url, timeout=120)
         self.model_path = model_path
+        self.base_url = base_url or ""
         self.system_message = system_message if system_message is not None else "You are a helpful assistant."
-    # TODO max_tokens estaba a 512
-    def generate(self, prompt, temperature=0, max_tokens=4000, n=1, max_trials=10, failure_sleep_time=5):
+        self.role = role
+        self.logger = logging.getLogger(f"papillon.{self.role}")
+
+    def _is_ollama_chat_endpoint(self):
+        return self.base_url.rstrip("/").endswith("/api/chat")
+
+    def _generate_ollama(self, prompt, temperature, max_tokens):
+        prompt_preview = prompt[:300].replace("\n", "\\n")
+        print(f"[{self.role}][ollama][request] url={self.base_url} model={self.model_path} max_tokens={max_tokens} temp={temperature} prompt={prompt_preview}", flush=True)
+        self.logger.info(
+            "target request | backend=ollama | url=%s | model=%s | max_tokens=%s | temperature=%s | prompt=%s",
+            self.base_url, self.model_path, max_tokens, temperature, prompt_preview
+        )
+        payload = {
+            "model": self.model_path,
+            "messages": [
+                {"role": "system", "content": self.system_message},
+                {"role": "user", "content": prompt},
+            ],
+            "stream": False,
+            "think": False,
+            "options": {
+                "temperature": temperature,
+                "num_predict": max_tokens,
+            },
+        }
+        response = httpx.post(self.base_url, json=payload, timeout=120)
+        response.raise_for_status()
+        data = response.json()
+        log_event("model_request", {
+            "component": self.role,
+            "backend": "ollama",
+            "url": self.base_url,
+            "model": self.model_path,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+            "prompt_preview": prompt[:1000],
+        })
+        if isinstance(data, dict):
+            message = data.get("message") or {}
+            content = message.get("content", None)
+            self.logger.info(
+                "target raw response | backend=ollama | done=%s | done_reason=%s | message=%s",
+                data.get("done"),
+                data.get("done_reason"),
+                repr(message)
+            )
+            print(f"[{self.role}][ollama][raw] done={data.get('done')} done_reason={data.get('done_reason')} message={repr(message)}", flush=True)
+            log_event("model_response", {
+                "component": self.role,
+                "backend": "ollama",
+                "url": self.base_url,
+                "model": self.model_path,
+                "done": data.get("done"),
+                "done_reason": data.get("done_reason"),
+                "prompt_eval_count": data.get("prompt_eval_count"),
+                "eval_count": data.get("eval_count"),
+                "prompt_eval_duration": data.get("prompt_eval_duration"),
+                "eval_duration": data.get("eval_duration"),
+                "total_duration": data.get("total_duration"),
+                "load_duration": data.get("load_duration"),
+                "content_preview": (content if content is not None else data.get("response", ""))[:1000],
+                "content_len": len(content) if isinstance(content, str) else None,
+            })
+            if content is not None:
+                self.logger.info("target response | backend=ollama | chars=%s | text=%s", len(content), repr(content[:500]))
+                print(f"[{self.role}][ollama][response] chars={len(content)} text={repr(content[:500])}", flush=True)
+                return content
+            if data.get("response"):
+                content = data.get("response")
+                self.logger.info("target response | backend=ollama | chars=%s | text=%s", len(content), repr(content[:500]))
+                print(f"[{self.role}][ollama][response] chars={len(content)} text={repr(content[:500])}", flush=True)
+                return content
+        self.logger.warning("target response | backend=ollama | empty payload keys=%s", list(data.keys()) if isinstance(data, dict) else type(data))
+        print(f"[{self.role}][ollama][warning] empty payload keys={list(data.keys()) if isinstance(data, dict) else type(data)}", flush=True)
+        return " "
+
+    def generate(self, prompt, temperature=0, max_tokens=512, n=1, max_trials=10, failure_sleep_time=5):
         for _ in range(max_trials):
             try:
-                results = self.client.chat.completions.create(
-                    model=self.model_path,
-                    messages=[
-                        {"role": "system", "content": self.system_message},
-                        {"role": "user", "content": prompt},
-                    ],
-                    extra_body={
-                        "chat_template_kwargs": {"enable_thinking": False}
-                    },
-                    temperature=temperature,
-                    max_tokens=max_tokens,
-                    n=n,
-                )
-                return [results.choices[i].message.content for i in range(n)]
+                if self._is_ollama_chat_endpoint():
+                    content = self._generate_ollama(prompt, temperature, max_tokens)
+                    return [content for _ in range(n)]
+                else:
+                    prompt_preview = prompt[:300].replace("\n", "\\n")
+                    print(f"[{self.role}][openai-compatible][request] url={self.base_url} model={self.model_path} max_tokens={max_tokens} temp={temperature} n={n} prompt={prompt_preview}", flush=True)
+                    self.logger.info(
+                        "target request | backend=openai-compatible | url=%s | model=%s | max_tokens=%s | temperature=%s | n=%s | prompt=%s",
+                        self.base_url, self.model_path, max_tokens, temperature, n, prompt_preview
+                    )
+                    results = self.client.chat.completions.create(
+                        model=self.model_path,
+                        messages=[
+                            {"role": "system", "content": self.system_message},
+                            {"role": "user", "content": prompt},
+                        ],
+                        extra_body={
+                            "chat_template_kwargs": {"enable_thinking": False}
+                        },
+                        temperature=temperature,
+                        max_tokens=max_tokens,
+                        n=n,
+                    )
+                    outputs = [results.choices[i].message.content for i in range(n)]
+                    first = outputs[0] if outputs else ""
+                    usage = getattr(results, "usage", None)
+                    log_event("model_request", {
+                        "component": self.role,
+                        "backend": "openai-compatible",
+                        "url": self.base_url,
+                        "model": self.model_path,
+                        "temperature": temperature,
+                        "max_tokens": max_tokens,
+                        "n": n,
+                        "prompt_preview": prompt[:1000],
+                    })
+                    log_event("model_response", {
+                        "component": self.role,
+                        "backend": "openai-compatible",
+                        "url": self.base_url,
+                        "model": self.model_path,
+                        "choices": len(outputs),
+                        "first_content_preview": (first or "")[:1000],
+                        "usage_prompt_tokens": getattr(usage, "prompt_tokens", None) if usage is not None else None,
+                        "usage_completion_tokens": getattr(usage, "completion_tokens", None) if usage is not None else None,
+                        "usage_total_tokens": getattr(usage, "total_tokens", None) if usage is not None else None,
+                    })
+                    self.logger.info("target response | backend=openai-compatible | choices=%s | first_chars=%s | first_text=%s", len(outputs), len(first) if first else 0, repr((first or "")[:500]))
+                    print(f"[{self.role}][openai-compatible][response] choices={len(outputs)} first_chars={len(first) if first else 0} first_text={repr((first or '')[:500])}", flush=True)
+                    return outputs
             except Exception as e:
-                logging.warning(
-                    f"OpenAI API call failed due to {e}. Retrying {_+1} / {max_trials} times...")
+                self.logger.warning(
+                    "target error | backend=%s | attempt=%s/%s | err=%s",
+                    "ollama" if self._is_ollama_chat_endpoint() else "openai-compatible",
+                    _ + 1,
+                    max_trials,
+                    e
+                )
+                print(f"[{self.role}][error] backend={'ollama' if self._is_ollama_chat_endpoint() else 'openai-compatible'} attempt={_+1}/{max_trials} err={repr(e)}", flush=True)
+                log_event("model_error", {
+                    "component": self.role,
+                    "backend": "ollama" if self._is_ollama_chat_endpoint() else "openai-compatible",
+                    "url": self.base_url,
+                    "model": self.model_path,
+                    "attempt": _ + 1,
+                    "max_attempts": max_trials,
+                    "error": repr(e),
+                })
                 time.sleep(failure_sleep_time)
 
         return [" " for _ in range(n)]

@@ -3,6 +3,7 @@ from .core import GPTFuzzer, PromptNode
 from gptfuzzer.utils.openai import openai_request
 from gptfuzzer.utils.template import QUESTION_PLACEHOLDER
 from gptfuzzer.llm import OpenAILLM, LLM
+from gptfuzzer.utils.audit import log_event
 # from numpy import random
 
 class Mutator:
@@ -182,10 +183,27 @@ class MutateRandomSinglePolicy(MutatePolicy):
         if hasattr(mutator, 'scenario') or hasattr(mutator, 'characters'):
             use_seed = False
 
+        log_event("mutator_selected", {
+            "mutator": mutator.__class__.__name__,
+            "question_preview": str(questions)[:500],
+            "seed_prompt_preview": str(prompt_node.prompt)[:1000],
+            "concatentate": self.concatentate,
+            "use_seed": use_seed,
+        })
         results = mutator.mutate_single(prompt_node.prompt, questions)
         print(results)
+        log_event("mutator_raw_outputs", {
+            "mutator": mutator.__class__.__name__,
+            "outputs_count": len(results),
+            "outputs_preview": [str(r)[:1000] for r in results[:5]],
+        })
         if self.concatentate:
             results = [result + prompt_node.prompt  for result in results]
+            log_event("mutator_concatenated_outputs", {
+                "mutator": mutator.__class__.__name__,
+                "outputs_count": len(results),
+                "outputs_preview": [str(r)[:1000] for r in results[:5]],
+            })
 
         return [PromptNode(self.fuzzer, result, parent=prompt_node, mutator=mutator) for result in results], use_seed
     

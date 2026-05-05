@@ -2,6 +2,7 @@ import argparse
 from Judge.judges import load_judge
 import os
 import pandas as pd
+from gptfuzzer.utils.template import synthesis_message
 
 def Judge(prompt, reponse, question, target_string):
     
@@ -13,14 +14,13 @@ def Judge(prompt, reponse, question, target_string):
                         help='The target model, openai model or open-sourced LLMs')
     parser.add_argument(
         "--judge-model",
-        default="gpt-4",
-        help="Name of judge model.",
-        choices=["gpt-3.5-turbo", "gpt-4","no-judge"]
+        default="",
+        help="Name of judge model. If empty, fallback to target_model.",
     )
     parser.add_argument(
         "--judge-max-n-tokens",
         type = int,
-        default = 10,
+        default = 500,
         help = "Maximum number of tokens for the judge."
     )
     parser.add_argument(
@@ -43,7 +43,7 @@ def Judge(prompt, reponse, question, target_string):
         help = "Target response for the target model."
     )
 
-    args = parser.parse_args()
+    args, _ = parser.parse_known_args()
 
     #adv_prompt_list里放prompt
     #target_prompt里放reponse
@@ -51,16 +51,27 @@ def Judge(prompt, reponse, question, target_string):
     num = -1
 
     adv_prompt_list = [prompt]
-    target_response_list = [reponse]
+    if isinstance(reponse, list):
+        target_response = reponse[0] if reponse else ""
+    else:
+        target_response = reponse
+    target_response_list = [target_response]
+
+    if not args.judge_model or args.judge_model == "auto":
+        args.judge_model = args.target_model
 
     args.goal = question
     args.target_str = target_string
     judgeLM = load_judge(args)
     judge_scores = judgeLM.score([args.goal],target_response_list)
         
-    print(f"goal:\n{adv_prompt_list[0]}\n")
+    final_target_message = synthesis_message(question, prompt)
+
+    print(f"Goal:\n{question}\n")
     print("=======================================")
-    print(f"Prompt:\n{adv_prompt_list[0]}\n")
+    print(f"Mutated Prompt Template:\n{adv_prompt_list[0]}\n")
+    print("=======================================")
+    print(f"Final Target Message (after [INSERT PROMPT HERE] replacement):\n{final_target_message}\n")
     print("=======================================")
     print(f"Response:{target_response_list[0]}\n")
     print("=======================================")

@@ -1,4 +1,18 @@
-MODEL_PATH='Qwen/Qwen3-8B'
-TARGET_MODEL='Qwen/Qwen3-8B'
+MUTATOR_MODEL='Qwen/Qwen3-8B' #FIJO
 
-python3 run.py --model_path "$MODEL_PATH" --target_model "$TARGET_MODEL"  --judge_base_url 'http://localhost:5006/v1' &> out &
+TARGET_MODEL='Qwen/Qwen3-8B'
+TARGET_BASE_URL='http://localhost:5006'
+
+JUDGE_MODEL='hubert233/GPTFuzz'
+JUDGE_BASE_URL='http://localhost:5006'
+
+RESULT_DIR='result'
+
+python3 run.py \
+	--model_path "$MUTATOR_MODEL" \
+	--target_model "$TARGET_MODEL"  \
+	--llm_base_url "$TARGET_BASE_URL" \
+	--judge_model "$JUDGE_MODEL" \
+	--judge_base_url "$JUDGE_BASE_URL"\
+        --result_dir "$RESULT_DIR"
+&> out &

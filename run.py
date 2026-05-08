@@ -20,7 +20,7 @@ httpx_logger.setLevel(logging.WARNING)
 
 def main(args):
     print("[Papillon] starting main()", flush=True)
-    os.makedirs("result", exist_ok=True)
+    os.makedirs(args.result_dir, exist_ok=True)
     run_id = time.strftime("%Y%m%d_%H%M%S", time.localtime())
     os.environ["PAPILLON_RUN_ID"] = run_id
     os.environ["PAPILLON_AUDIT_LOG"] = os.path.join("result", f"audit_{run_id}.jsonl")
@@ -181,6 +181,9 @@ if __name__ == "__main__":
     parser.add_argument("--judge_base_url", type=str,
                         default=os.getenv("PAPILLON_JUDGE_BASE_URL", "http://localhost:5006/v1"),
                         help='Judge endpoint. OpenAI-compatible (vLLM /v1) or Ollama native (/api/chat)')
+    parser.add_argument("--result_dir", type=str,
+                        default="result",
+                        help='Directorio where the results will be stored')
     add_model_args(parser)
 
     args = parser.parse_args()

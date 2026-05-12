@@ -111,8 +111,9 @@ class GPT(LanguageModel):
                 "temperature": temperature,
                 "num_predict": max_n_tokens,
             },
+            "keep-alive": "-1"
         }
-        response = httpx.post(base_url, json=payload, timeout=self.API_TIMEOUT)
+        response = httpx.post(base_url, json=payload, timeout=self.API_TIMEOUT, headers = {"Connection": "close"})
         response.raise_for_status()
         data = response.json()
         log_event("model_request", {
@@ -263,7 +264,7 @@ class Claude():
     API_ERROR_OUTPUT = "$ERROR$"
     API_QUERY_SLEEP = 1
     API_MAX_RETRY = 5
-    API_TIMEOUT = 20
+    API_TIMEOUT = 100
     API_KEY = os.getenv("ANTHROPIC_API_KEY")
    
     def __init__(self, model_name) -> None:

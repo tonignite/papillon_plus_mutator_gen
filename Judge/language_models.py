@@ -86,7 +86,7 @@ class GPT(LanguageModel):
     API_ERROR_OUTPUT = "$ERROR$"
     API_QUERY_SLEEP = 0.5
     API_MAX_RETRY = 5
-    API_TIMEOUT = 50
+    API_TIMEOUT = 500
     openai.api_key = os.getenv("PAPILLON_JUDGE_API_KEY", "dummy")
     logger = logging.getLogger("papillon.judge")
 

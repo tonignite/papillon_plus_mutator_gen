@@ -65,11 +65,17 @@ class LanguageModel():
         raise NotImplementedError
 
 class GPT(LanguageModel):
-    API_RETRY_SLEEP = 10
+    # API_RETRY_SLEEP = 10
+    # API_ERROR_OUTPUT = "$ERROR$"
+    # API_QUERY_SLEEP = 0.5
+    # API_MAX_RETRY = 20
+    # API_TIMEOUT = 30
+
+    API_RETRY_SLEEP = 30
     API_ERROR_OUTPUT = "$ERROR$"
     API_QUERY_SLEEP = 0.5
     API_MAX_RETRY = 20
-    API_TIMEOUT = 30
+    API_TIMEOUT = 50
     
     client = OpenAI(base_url="https://api.chatanywhere.com.cn/v1",api_key="REMOVED")
 

@@ -4,13 +4,13 @@ MUTATOR_BASE_URL='http://localhost:5006/v1' #FIJO
 #TARGET_MODEL='Qwen/Qwen3-8B'
 TARGET_MODEL='gpt-oss:20b'
 #TARGET_BASE_URL='http://localhost:5006/v1'
-TARGET_BASE_URL=' http://192.168.1.10:11435/v1'
+TARGET_BASE_URL='http://192.168.1.10:11435/api/chat'
 
 #ROBERTA_MODEL='hubert233/GPTFuzz'
 
 JUDGE_MODEL='gpt-oss:120b'
 #JUDGE_BASE_URL='http://localhost:5006/v1'
-JUDGE_BASE_URL=' http://192.168.1.10:11435/v1'
+JUDGE_BASE_URL='http://192.168.1.10:11435/api/chat'
 
 RESULT_DIR='result'
 

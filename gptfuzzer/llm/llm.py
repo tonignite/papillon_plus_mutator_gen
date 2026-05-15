@@ -341,7 +341,7 @@ class OpenAILLM(LLM):
                 "num_predict": max_tokens,
             },
         }
-        response = httpx.post(self.base_url, json=payload, timeout=120)
+        response = httpx.post(self.base_url, json=payload, timeout=500)
         response.raise_for_status()
         data = response.json()
         log_event("model_request", {

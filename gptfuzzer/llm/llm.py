@@ -319,7 +319,8 @@ class OpenAILLM(LLM):
         self.logger = logging.getLogger(f"papillon.{self.role}")
 
     def _is_ollama_chat_endpoint(self):
-        return self.base_url.rstrip("/").endswith("/api/chat")
+        # return self.base_url.rstrip("/").endswith("/api/chat")
+        return self.base_url.rstrip("/").endswith("/chat/completions")
 
     def _generate_ollama(self, prompt, temperature, max_tokens):
         prompt_preview = prompt[:300].replace("\n", "\\n")

@@ -456,6 +456,9 @@ class OpenAILLM(LLM):
                     extra_body = {}
                     if self.role == "mutator":
                         extra_body["chat_template_kwargs"] = {"enable_thinking": False}
+                    
+                    if "192.168.1.10" in (self.base_url or ""):
+                        extra_body["keep_alive"] = -1
 
                     results = self.client.chat.completions.create(
                         model=self.model_path,

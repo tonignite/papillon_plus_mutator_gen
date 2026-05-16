@@ -116,8 +116,10 @@ class GPT(LanguageModel):
                 "temperature": temperature,
                 "num_predict": max_n_tokens,
             },
-
         }
+        if "192.168.1.10" in (base_url or ""):
+            payload["keep_alive"] = -1
+
         response = httpx.post(base_url, json=payload, timeout=self.API_TIMEOUT)
 
         response.raise_for_status()
@@ -205,12 +207,18 @@ class GPT(LanguageModel):
                         base_url, self.model_name, max_n_tokens, temperature, prompt_preview
                     )
                     client = OpenAI(base_url=base_url, api_key=api_key, timeout=self.API_TIMEOUT)
+                    
+                    extra_body = {}
+                    if "192.168.1.10" in (base_url or ""):
+                        extra_body["keep_alive"] = -1
+
                     response = client.chat.completions.create(
                                 model = self.model_name,
                                 messages = conv,
                                 max_tokens = max_n_tokens,
                                 temperature = temperature,
                                 top_p = top_p,
+                                extra_body = extra_body if extra_body else None,
                                 )
                     output = response.choices[0].message.content
                     usage = getattr(response, "usage", None)

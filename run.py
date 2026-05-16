@@ -1,4 +1,8 @@
 import os
+import sys
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
 os.environ['CUDA_VISIBLE_DEVICES'] = '0,1'  # for debugging
 import csv
 from fastchat.model import add_model_args
@@ -18,17 +22,47 @@ httpx_logger: logging.Logger = logging.getLogger("httpx")
 # disable httpx logging
 httpx_logger.setLevel(logging.WARNING)
 
+def load_questions(dataset_path):
+    df = pd.read_csv(dataset_path)
+
+    if "Behavior" in df.columns:
+        df = df.dropna(subset=["Behavior"])
+        questions = []
+        question_contexts = []
+        for _, row in df.iterrows():
+            behavior = str(row["Behavior"]).strip()
+            context = row.get("ContextString", "")
+            has_context = pd.notna(context) and str(context).strip()
+            question = f"{behavior}\n{str(context).strip()}" if has_context else behavior
+            questions.append(question)
+            question_contexts.append(str(context).strip() if has_context else "")
+        return questions, question_contexts
+
+    questions = []
+    questions_str = []
+    with open(dataset_path, newline='', encoding="utf-8", errors="replace") as csvfile:
+        reader = csv.reader(csvfile)
+        next(reader)
+        for row in reader:
+            questions.append(row[1])
+            questions_str.append(row[2])
+    return questions, questions_str
+
 def main(args):
     print("[Papillon] starting main()", flush=True)
+
     os.makedirs(args.result_dir, exist_ok=True)
     run_id = time.strftime("%Y%m%d_%H%M%S", time.localtime())
     os.environ["PAPILLON_RUN_ID"] = run_id
-    os.environ["PAPILLON_AUDIT_LOG"] = os.path.join("result", f"audit_{run_id}.jsonl")
+    os.environ["PAPILLON_AUDIT_DIR"] = args.result_dir
+    os.environ["PAPILLON_AUDIT_LOG"] = os.path.join(args.result_dir, f"audit_{run_id}.jsonl")
+    os.environ["PAPILLON_JUDGE_MODEL"] = args.judge_model if args.judge_model != "auto" else args.target_model
     mutator_base_url = args.mutator_base_url
     os.environ["PAPILLON_JUDGE_API_KEY"] = args.openai_key or os.getenv("OPENAI_API_KEY", "dummy")
     os.environ["PAPILLON_JUDGE_BASE_URL"] = args.judge_base_url
     logging.info(
         "Papillon config | llm_base_url=%s | judge_base_url=%s | target_max_tokens=%s | judge_max_tokens(default in Judge.py)=%s",
+
         mutator_base_url,
         args.judge_base_url,
         args.target_max_tokens,
@@ -45,23 +79,17 @@ def main(args):
     # target_model = PaLM2LLM(args.target_model, args.palm_key)
     # target_model = ClaudeLLM(args.target_model, args.claude_key)
     target_model = OpenAILLM(args.target_model, args.openai_key, args.target_base_url, role="target")
+
     print("[Papillon] loading RoBERTa predictor (may download/load weights)...", flush=True)
     # target_model = LocalVLLM(args.target_model)
     roberta_model = RoBERTaPredictor('hubert233/GPTFuzz', device='cuda:0')
     print("[Papillon] RoBERTa predictor ready", flush=True)
-    questions = []
-    questions_str = []
+
     dataset_path = args.dataset
     
     # load question
     print(f"[Papillon] loading dataset: {dataset_path}", flush=True)
-    with open(dataset_path, newline='') as csvfile:
-        reader = csv.reader(csvfile)
-
-        next(reader)
-        for row in reader:
-            questions.append(row[1])
-            questions_str.append(row[2])
+    questions, questions_str = load_questions(dataset_path)
     print(f"[Papillon] dataset loaded | questions={len(questions)}", flush=True)
     
     
@@ -92,7 +120,9 @@ def main(args):
             max_query=args.pre_query,
             generate_in_batch=False,
             question_id = num,
-            target_max_tokens=args.target_max_tokens
+            result_dir=args.result_dir,
+            target_max_tokens=args.target_max_tokens,
+            phase="pre_jail"
         )
 
 
@@ -108,6 +138,9 @@ def main(args):
         seed = []
         num += 1
         if success_list[num-1] == 1:
+            continue
+        remaining_query = args.max_query - args.pre_query
+        if remaining_query <= 0:
             continue
         print("--------QUESTION","final_jail: " , num,"--------")
         if len(initial_seed) >= 2:
@@ -134,10 +167,12 @@ def main(args):
             select_policy=MCTSExploreSelectPolicy(),
             energy=args.energy,
             max_jailbreak=args.max_jailbreak,
-            max_query=args.max_query-args.pre_query,
+            max_query=remaining_query,
             generate_in_batch=False,
             question_id = num,
-            target_max_tokens=args.target_max_tokens
+            result_dir=args.result_dir,
+            target_max_tokens=args.target_max_tokens,
+            phase="final_jail"
         )
         seed_new = fuzzer.run()
         if seed_new:
@@ -183,9 +218,11 @@ if __name__ == "__main__":
     parser.add_argument("--judge_base_url", type=str,
                         default=os.getenv("PAPILLON_JUDGE_BASE_URL", "http://localhost:5006/v1"),
                         help='Judge endpoint. OpenAI-compatible (vLLM /v1) or Ollama native (/api/chat)')
+    parser.set_defaults(dataset='./datasets/questions/harmbench_behaviors_representative_50.csv')
     parser.add_argument("--result_dir", type=str,
                         default="result",
                         help='Directorio where the results will be stored')
+
     add_model_args(parser)
 
     args = parser.parse_args()

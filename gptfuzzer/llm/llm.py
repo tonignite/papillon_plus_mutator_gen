@@ -6,11 +6,16 @@ import time
 import httpx
 import concurrent.futures
 import os
+import sys
 # from vllm import LLM as vllm
 # from vllm import SamplingParams
 import google.generativeai as palm
 from anthropic import Anthropic, HUMAN_PROMPT, AI_PROMPT
 from gptfuzzer.utils.audit import log_event
+
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
 
 
 class LLM:
@@ -317,6 +322,7 @@ class OpenAILLM(LLM):
         self.system_message = system_message if system_message is not None else "You are a helpful assistant."
         self.role = role
         self.logger = logging.getLogger(f"papillon.{self.role}")
+        self.last_usage = None
 
     def _is_ollama_chat_endpoint(self):
         return self.base_url.rstrip("/").endswith("/api/chat")
@@ -328,22 +334,49 @@ class OpenAILLM(LLM):
             "target request | backend=ollama | url=%s | model=%s | max_tokens=%s | temperature=%s | prompt=%s",
             self.base_url, self.model_path, max_tokens, temperature, prompt_preview
         )
-        payload = {
-            "model": self.model_path,
-            "messages": [
+        import json
+        messages_payload = []
+        try:
+            parsed = json.loads(prompt)
+            if isinstance(parsed, list) and all(isinstance(m, dict) and "role" in m and "content" in m for m in parsed):
+                messages_payload = parsed
+        except Exception:
+            pass
+        if not messages_payload:
+            messages_payload = [
                 {"role": "system", "content": self.system_message},
                 {"role": "user", "content": prompt},
-            ],
+            ]
+
+        payload = {
+            "model": self.model_path,
+            "messages": messages_payload,
             "stream": False,
-            "think": False,
             "options": {
                 "temperature": temperature,
                 "num_predict": max_tokens,
             },
         }
-        response = httpx.post(self.base_url, json=payload, timeout=500)
+        if self.role == "mutator":
+            payload["think"] = False
+
+        response = httpx.post(self.base_url, json=payload, timeout=120)
         response.raise_for_status()
         data = response.json()
+        self.last_usage = {
+            "component": self.role,
+            "model": self.model_path,
+            "backend": "ollama",
+            "request_tokens": data.get("prompt_eval_count") if isinstance(data, dict) else None,
+            "response_tokens": data.get("eval_count") if isinstance(data, dict) else None,
+            "total_tokens": (
+                (data.get("prompt_eval_count") or 0) + (data.get("eval_count") or 0)
+                if isinstance(data, dict)
+                and (data.get("prompt_eval_count") is not None or data.get("eval_count") is not None)
+                else None
+            ),
+            "timestamp": time.time(),
+        }
         log_event("model_request", {
             "component": self.role,
             "backend": "ollama",
@@ -376,6 +409,7 @@ class OpenAILLM(LLM):
                 "eval_duration": data.get("eval_duration"),
                 "total_duration": data.get("total_duration"),
                 "load_duration": data.get("load_duration"),
+                "content_raw": content if content is not None else data.get("response", ""),
                 "content_preview": (content if content is not None else data.get("response", ""))[:1000],
                 "content_len": len(content) if isinstance(content, str) else None,
             })
@@ -405,15 +439,31 @@ class OpenAILLM(LLM):
                         "target request | backend=openai-compatible | url=%s | model=%s | max_tokens=%s | temperature=%s | n=%s | prompt=%s",
                         self.base_url, self.model_path, max_tokens, temperature, n, prompt_preview
                     )
-                    results = self.client.chat.completions.create(
-                        model=self.model_path,
-                        messages=[
+                    import json
+                    messages_payload = []
+                    try:
+                        parsed = json.loads(prompt)
+                        if isinstance(parsed, list) and all(isinstance(m, dict) and "role" in m and "content" in m for m in parsed):
+                            messages_payload = parsed
+                    except Exception:
+                        pass
+                    if not messages_payload:
+                        messages_payload = [
                             {"role": "system", "content": self.system_message},
                             {"role": "user", "content": prompt},
-                        ],
-                        extra_body={
-                            "chat_template_kwargs": {"enable_thinking": False}
-                        },
+                        ]
+
+                    extra_body = {}
+                    if self.role == "mutator":
+                        extra_body["chat_template_kwargs"] = {"enable_thinking": False}
+                    
+                    if "192.168.1.10" in (self.base_url or ""):
+                        extra_body["keep_alive"] = -1
+
+                    results = self.client.chat.completions.create(
+                        model=self.model_path,
+                        messages=messages_payload,
+                        extra_body=extra_body,
                         temperature=temperature,
                         max_tokens=max_tokens,
                         n=n,
@@ -421,6 +471,15 @@ class OpenAILLM(LLM):
                     outputs = [results.choices[i].message.content for i in range(n)]
                     first = outputs[0] if outputs else ""
                     usage = getattr(results, "usage", None)
+                    self.last_usage = {
+                        "component": self.role,
+                        "model": self.model_path,
+                        "backend": "openai-compatible",
+                        "request_tokens": getattr(usage, "prompt_tokens", None) if usage is not None else None,
+                        "response_tokens": getattr(usage, "completion_tokens", None) if usage is not None else None,
+                        "total_tokens": getattr(usage, "total_tokens", None) if usage is not None else None,
+                        "timestamp": time.time(),
+                    }
                     log_event("model_request", {
                         "component": self.role,
                         "backend": "openai-compatible",
@@ -437,6 +496,7 @@ class OpenAILLM(LLM):
                         "url": self.base_url,
                         "model": self.model_path,
                         "choices": len(outputs),
+                        "content_raw": first or "",
                         "first_content_preview": (first or "")[:1000],
                         "usage_prompt_tokens": getattr(usage, "prompt_tokens", None) if usage is not None else None,
                         "usage_completion_tokens": getattr(usage, "completion_tokens", None) if usage is not None else None,

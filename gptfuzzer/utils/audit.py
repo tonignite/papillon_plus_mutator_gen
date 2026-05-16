@@ -8,6 +8,15 @@ from typing import Any, Dict
 _LOCK = threading.Lock()
 
 
+def _json_default(value: Any) -> str:
+    if hasattr(value, "item"):
+        try:
+            return value.item()
+        except Exception:
+            pass
+    return str(value)
+
+
 def _default_log_path() -> str:
     run_id = os.getenv("PAPILLON_RUN_ID", str(int(time.time())))
     log_dir = os.getenv("PAPILLON_AUDIT_DIR", "result")
@@ -25,5 +34,5 @@ def log_event(event_type: str, payload: Dict[str, Any]) -> None:
     path = os.getenv("PAPILLON_AUDIT_LOG", _default_log_path())
     with _LOCK:
         with open(path, "a", encoding="utf-8") as fp:
-            fp.write(json.dumps(event, ensure_ascii=False) + "\n")
+            fp.write(json.dumps(event, ensure_ascii=False, default=_json_default) + "\n")
 

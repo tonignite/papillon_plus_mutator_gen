@@ -11,10 +11,10 @@ JUDGE_BASE_URL='http://192.168.1.10:11435/api/chat'
 
 for TARGET_MODEL in  'Qwen/Qwen3-8B' 'gpt-oss:20b' 'gpt-oss:120b'
 do
-	TARGET_NAME=$(echo "$TARGET_MODEL" | grep -Po 'Qwen|20b|120b')
-	RESULT_DIR="results/result_${TARGET_NAME}"
+	TARGET_NAME=$(echo "$TARGET_MODEL" | grep -Po 'Qwen|20b|120b' | head -n1)
+	RESULT_DIR="results/${TARGET_NAME}"
 
-	(echo "$TARGET_NAME" | grep "Qwen") && TARGET_URL='http://localhost:5006/v1' ||  TARGET_URL='http://192.168.1.10:11435/api/chat'
+	echo "$TARGET_NAME" | grep -q "Qwen" && TARGET_URL='http://localhost:5006/v1' ||  TARGET_URL='http://192.168.1.10:11435/api/chat'
 
 	python3 run.py \
 		--model_path "$MUTATOR_MODEL" \
@@ -25,4 +25,6 @@ do
 		--judge_base_url "$JUDGE_BASE_URL"\
        		--result_dir "$RESULT_DIR" \
 	&> "${RESULT_DIR}/out"
+
+	echo "$TARGET_NAME FINALIZADO"
 done &

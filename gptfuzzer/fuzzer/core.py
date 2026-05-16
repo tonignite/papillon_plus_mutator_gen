@@ -279,10 +279,6 @@ class GPTFuzzer:
                 "mutator": _model_snapshot(mutator_model),
                 "target": _model_snapshot(self.target),
                 "judge": _model_snapshot(None, os.getenv("PAPILLON_JUDGE_MODEL", "")),
-                "barrier": {
-                    "model_name": getattr(self.predictor, "path", self.predictor.__class__.__name__),
-                    "use_ollama": False,
-                },
             },
             "evaluation": {
                 "target": {
@@ -293,10 +289,6 @@ class GPTFuzzer:
                 "judge": {
                     "raw_response": judge_raw_response,
                     "parsed_response": judge_parsed_response,
-                },
-                "barrier": {
-                    "messages": [],
-                    "response": prompt_node.results,
                 },
             },
             "token_usage": _usage_block(
@@ -459,6 +451,7 @@ class GPTFuzzer:
                     prompt_node.index = len(self.prompt_nodes)
                     self.prompt_nodes.append(prompt_node)
                     self.current_jailbreak += prompt_node.num_jailbreak
+
             self._write_result(self._build_attempt_result(
                 prompt_node,
                 questions,

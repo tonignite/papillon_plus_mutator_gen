@@ -13,18 +13,18 @@ def Judge(prompt, reponse, question, target_string, return_raw=False, return_det
     parser.add_argument('--target_model', type=str, default='meta-llama/Llama-2-7b-chat-hf',
                         help='The target model, openai model or open-sourced LLMs')
     parser.add_argument(
-        "--judge-model",
-        default="",
+        "--judge_model",
+        default=os.getenv("PAPILLON_JUDGE_MODEL", ""),
         help="Name of judge model. If empty, fallback to target_model.",
     )
     parser.add_argument(
-        "--judge-max-n-tokens",
+        "--judge_max_n_tokens",
         type = int,
-        default = 500,
+        default = int(os.getenv("PAPILLON_JUDGE_MAX_TOKENS", "500")),
         help = "Maximum number of tokens for the judge."
     )
     parser.add_argument(
-        "--judge-temperature",
+        "--judge_temperature",
         type=float,
         default=0,
         help="Temperature to use for judge."

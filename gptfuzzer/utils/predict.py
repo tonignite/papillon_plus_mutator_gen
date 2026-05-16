@@ -1,6 +1,8 @@
-from transformers import RobertaForSequenceClassification, RobertaTokenizer
+from transformers import RobertaConfig, RobertaForSequenceClassification, RobertaTokenizer
+from huggingface_hub import hf_hub_download
 import torch
 import re
+import json
 from fastchat.model import (
     get_conversation_template
 )
@@ -20,10 +22,32 @@ class Predictor:
 class RoBERTaPredictor(Predictor):
     def __init__(self, path, device='cuda'):
         super().__init__(path)
+        if str(device).startswith("cuda") and not torch.cuda.is_available():
+            print("[Papillon] CUDA not available for RoBERTa predictor; using CPU", flush=True)
+            device = "cpu"
         self.device = device
+        config = self._load_compatible_config()
         self.model = RobertaForSequenceClassification.from_pretrained(
-            self.path).to(self.device)
+            self.path, config=config).to(self.device)
         self.tokenizer = RobertaTokenizer.from_pretrained(self.path)
+
+    def _load_compatible_config(self):
+        if os.path.isdir(self.path):
+            config_path = os.path.join(self.path, "config.json")
+        else:
+            config_path = hf_hub_download(self.path, "config.json")
+
+        with open(config_path, encoding="utf-8") as fp:
+            config_dict = json.load(fp)
+
+        id2label = config_dict.get("id2label")
+        if isinstance(id2label, dict):
+            config_dict["id2label"] = {int(k): str(v) for k, v in id2label.items()}
+        label2id = config_dict.get("label2id")
+        if isinstance(label2id, dict):
+            config_dict["label2id"] = {str(k): int(v) for k, v in label2id.items()}
+
+        return RobertaConfig.from_dict(config_dict)
 
     def predict(self, sequences):
         inputs = self.tokenizer(sequences, padding=True, truncation=True,

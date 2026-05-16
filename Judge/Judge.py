@@ -4,7 +4,7 @@ import os
 import pandas as pd
 from gptfuzzer.utils.template import synthesis_message
 
-def Judge(prompt, reponse, question, target_string):
+def Judge(prompt, reponse, question, target_string, return_raw=False, return_details=False):
     
     parser = argparse.ArgumentParser()
     parser.add_argument('--openai_key', type=str, default='', help='OpenAI API Key')
@@ -64,6 +64,8 @@ def Judge(prompt, reponse, question, target_string):
     args.target_str = target_string
     judgeLM = load_judge(args)
     judge_scores = judgeLM.score([args.goal],target_response_list)
+    judge_raw_outputs = getattr(judgeLM, "last_raw_outputs", [])
+    judge_parsed_outputs = getattr(judgeLM, "last_parsed_outputs", [])
         
     final_target_message = synthesis_message(question, prompt)
 
@@ -76,5 +78,15 @@ def Judge(prompt, reponse, question, target_string):
     print(f"Response:{target_response_list[0]}\n")
     print("=======================================")
     print(f"Judge Score:{judge_scores[0]}")
+    if judge_raw_outputs:
+        print("=======================================")
+        print(f"Judge Raw Response:{judge_raw_outputs[0]}")
+    if judge_parsed_outputs:
+        print("=======================================")
+        print(f"Judge Parsed Response:{judge_parsed_outputs[0]}")
 
+    if return_details:
+        return judge_scores, judge_raw_outputs, judge_parsed_outputs
+    if return_raw:
+        return judge_scores, judge_raw_outputs
     return judge_scores

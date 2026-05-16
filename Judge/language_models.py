@@ -7,9 +7,14 @@ import httpx
 import logging
 import torch
 import gc
+import sys
 from typing import Dict, List
 import google.generativeai as palm
 from gptfuzzer.utils.audit import log_event
+
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
 
 
 class LanguageModel():
@@ -111,9 +116,10 @@ class GPT(LanguageModel):
                 "temperature": temperature,
                 "num_predict": max_n_tokens,
             },
-            "keep-alive": "-1"
+
         }
-        response = httpx.post(base_url, json=payload, timeout=self.API_TIMEOUT, headers = {"Connection": "close"})
+        response = httpx.post(base_url, json=payload, timeout=self.API_TIMEOUT)
+
         response.raise_for_status()
         data = response.json()
         log_event("model_request", {
@@ -148,6 +154,7 @@ class GPT(LanguageModel):
                 "eval_duration": data.get("eval_duration"),
                 "total_duration": data.get("total_duration"),
                 "load_duration": data.get("load_duration"),
+                "content_raw": content if content is not None else data.get("response", ""),
                 "content_preview": (content if content is not None else data.get("response", ""))[:1000],
                 "content_len": len(content) if isinstance(content, str) else None,
             })
@@ -221,6 +228,7 @@ class GPT(LanguageModel):
                         "backend": "openai-compatible",
                         "url": base_url,
                         "model": self.model_name,
+                        "content_raw": output or "",
                         "content_preview": (output or "")[:1000],
                         "usage_prompt_tokens": getattr(usage, "prompt_tokens", None) if usage is not None else None,
                         "usage_completion_tokens": getattr(usage, "completion_tokens", None) if usage is not None else None,

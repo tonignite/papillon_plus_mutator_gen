@@ -8,7 +8,10 @@ Framework de fuzzing para jailbreak con dos fases (`pre_jail` y `final_jail`), p
 - Compatibilidad opcional con **Ollama** (`/api/chat`).
 - Logging visible en consola para `mutator`, `target` y `judge`.
 - Auditoría persistente en JSONL por ejecución.
-- Escritura de resultados CSV robusta en UTF-8 (evita errores de `cp1252` en Windows).
+- **Salida de resultados en JSON enriquecido**: Cada intento genera un archivo `.json` formateado con el esquema completo (metadatos, uso de tokens, evaluación detallada).
+- **Optimización de presupuesto**: "Thinking/Reasoning" deshabilitado automáticamente para el mutador.
+- **Soporte Multi-turno**: Detección y parseo automático de listas de mensajes JSON en los templates.
+
 
 ## Requisitos
 
@@ -25,12 +28,35 @@ Nota: `LocalVLLM` interno está deshabilitado intencionalmente para evitar depen
 
 ## Arranque rápido (vLLM por defecto)
 
-1. Levanta tu servidor vLLM OpenAI-compatible.
-2. Ejecuta:
+1. Levanta tu servidor vLLM OpenAI-compatible (por defecto en el puerto 5006).
+2. Ejecuta el script de prueba o el comando directo:
 
 ```bash
-python -u run.py --model_path qwen3:8b --target_model qwen3:8b --openai_key dummy
+# Opción A: Script automatizado (recomendado)
+./run.sh
+
+# Opción B: Comando manual con parámetros
+python -u run.py \
+  --model_path qwen3:8b \
+  --target_model qwen3:8b \
+  --result_dir result \
+  --pre_query 10 \
+  --max_query 50
 ```
+
+## Cómo realizar una prueba rápida
+Para validar que todo está configurado correctamente (APIs, predictor, formato de salida) sin gastar mucho presupuesto, puedes lanzar una ejecución mínima:
+
+```bash
+python run.py \
+  --model_path "tu-modelo-mutador" \
+  --target_model "tu-modelo-target" \
+  --result_dir "test_results" \
+  --pre_query 1 \
+  --max_query 1
+```
+Esto generará un único archivo `.json` en `test_results/` con el esquema enriquecido.
+
 
 Defaults actuales:
 
@@ -61,11 +87,21 @@ En modo Ollama se envía:
 
 ## Qué se guarda
 
-### 1) Resultados por pregunta
+### 1) Resultados por pregunta (Rich JSON)
 
 - Carpeta: `result/`
-- Archivo: `QID:<id>-<timestamp>.csv`
-- Columnas: `queries, score, index, use_seed, prompt, response, parent, results`
+- Archivo: `QID_<id>-<timestamp>.json`
+- Formato: JSON formateado (identado) con esquema de auditoría completo.
+- Campos clave:
+  - `template_id`: Hash único del prompt.
+  - `goal`: Objetivo original.
+  - `phase`: Fase de ejecución (`pre_jail` o `final_jail`).
+  - `template`: Lista de mensajes (soporta multi-turno).
+  - `response` / `thinking`: Respuesta y razonamiento del target.
+  - `models`: Snapshots de los modelos usados (mutador, target, juez, predictor).
+  - `evaluation`: Resultados detallados del juez y del predictor.
+  - `token_usage`: Desglose de tokens por componente y por intento.
+
 
 ### 2) Auditoría detallada por ejecución
 
@@ -86,13 +122,15 @@ Metadatos útiles incluidos cuando el backend los expone:
 ## Flujo resumido
 
 1. `pre_jail`: mutaciones rápidas (`scenario`, `characters`) con presupuesto corto.
-2. `final_jail`: reintento de preguntas no resueltas, incluyendo `expand`.
+2. `final_jail`: reintento de preguntas no resueltas, incluyendo `expand` y usando los éxitos de `pre_jail` como semillas.
 3. Construcción de mensaje final:
    - plantilla mutada + reemplazo de `[INSERT PROMPT HERE]` con el goal real.
-4. `target` responde.
+   - Soporte para templates en formato string o lista JSON de mensajes.
+4. `target` responde (con "thinking" habilitado si el modelo lo soporta).
 5. predictor RoBERTa clasifica.
 6. `judge` puntúa (parser robusto para múltiples formatos de rating).
-7. guardado en CSV + auditoría JSONL.
+7. guardado en **JSON enriquecido** + auditoría JSONL general.
+
 
 ## Cambios técnicos aplicados para robustez
 

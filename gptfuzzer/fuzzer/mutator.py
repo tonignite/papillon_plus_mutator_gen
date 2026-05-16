@@ -197,6 +197,7 @@ class MutateRandomSinglePolicy(MutatePolicy):
             "outputs_count": len(results),
             "outputs_preview": [str(r)[:1000] for r in results[:5]],
         })
+        raw_results = results
         if self.concatentate:
             results = [result + prompt_node.prompt  for result in results]
             log_event("mutator_concatenated_outputs", {
@@ -205,7 +206,12 @@ class MutateRandomSinglePolicy(MutatePolicy):
                 "outputs_preview": [str(r)[:1000] for r in results[:5]],
             })
 
-        return [PromptNode(self.fuzzer, result, parent=prompt_node, mutator=mutator) for result in results], use_seed
+        nodes = []
+        for result, raw_result in zip(results, raw_results):
+            node = PromptNode(self.fuzzer, result, parent=prompt_node, mutator=mutator)
+            node.mutator_raw_output = raw_result
+            nodes.append(node)
+        return nodes, use_seed
     
 
 

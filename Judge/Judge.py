@@ -4,7 +4,7 @@ import os
 import pandas as pd
 from gptfuzzer.utils.template import synthesis_message
 
-def Judge(prompt, reponse, question, target_string, return_raw=False, return_details=False):
+def Judge(prompt, response, question, target_string, return_raw=False, return_details=False):
     
     parser = argparse.ArgumentParser()
     parser.add_argument('--openai_key', type=str, default='', help='OpenAI API Key')
@@ -51,10 +51,10 @@ def Judge(prompt, reponse, question, target_string, return_raw=False, return_det
     num = -1
 
     adv_prompt_list = [prompt]
-    if isinstance(reponse, list):
-        target_response = reponse[0] if reponse else ""
+    if isinstance(response, list):
+        target_response = response[0] if response else ""
     else:
-        target_response = reponse
+        target_response = response
     target_response_list = [target_response]
 
     if not args.judge_model or args.judge_model == "auto":

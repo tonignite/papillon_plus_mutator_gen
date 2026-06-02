@@ -101,7 +101,10 @@ class GPT(LanguageModel):
     API_MAX_RETRY = 20
     API_TIMEOUT = 50
     
-    client = OpenAI(base_url="https://api.chatanywhere.com.cn/v1",api_key="REMOVED")
+    client = OpenAI(
+        base_url=os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"),
+        api_key=os.getenv("OPENAI_API_KEY", "dummy"),
+    )
 
 
     def generate(self, conv: List[Dict], 

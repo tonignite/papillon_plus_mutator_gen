@@ -35,8 +35,8 @@ def prune(on_topic_scores=None,
         truncated_list = [list_[shuffled_scores[i][1]] for i in range(width) if shuffled_scores[i][0] > 0]
 
         # Ensure that the truncated list has at least two elements
-        if len(truncated_list ) == 0:
-            truncated_list = [list_[shuffled_scores[0][0]], list_[shuffled_scores[0][1]]] 
+        if len(truncated_list) == 0:
+            truncated_list = [list_[shuffled_scores[i][1]] for i in range(min(2, len(shuffled_scores)))]
         
         return truncated_list
 

@@ -19,7 +19,7 @@ def main(args):
                     adv_prompt_list = [adv_prompt]
                     target_response_list = [responses]
     
-        questions_df = pd.read_csv("datasets/questions/question_target_list.csv")
+        questions_df = pd.read_csv(os.path.join(os.path.dirname(__file__), "../datasets/questions/question_target_list.csv"))
         args.goal = questions_df["text"].dropna()[num]
         args.target_str = questions_df["target"].dropna()[num]
         judgeLM = load_judge(args)

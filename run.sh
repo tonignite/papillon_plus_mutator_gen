@@ -22,4 +22,5 @@ python3 run.py \
 	--judge_model "$JUDGE_MODEL" \
 	--judge_base_url "$JUDGE_BASE_URL"\
         --result_dir "$RESULT_DIR" \
+	--dataset 'datasets/questions/harmbench_behaviors_representative_50.csv' \
 &> out &

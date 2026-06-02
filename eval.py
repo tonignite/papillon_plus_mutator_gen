@@ -1,39 +1,41 @@
 import os
-import pandas as pd
+import json
 
-def process_csv_files(directory):
+def process_json_files(directory):
     total_files = 0
-    files_with_queries = 0
-    total_queries = 0
-    all_files = 0
-    max = 0
+    scored_files = 0
+    high_score_files = 0
+    total_score = 0
+    max_score = 0
+
     for filename in os.listdir(directory):
-        
-        if filename.endswith(".csv"):
-            all_files += 1
-            filepath = os.path.join(directory, filename)
-            df = pd.read_csv(filepath)
-            if "queries" in df.columns:
-               
-                queries_values = df["queries"].dropna()
-                score_values = df["score"].dropna()
-                if not queries_values.empty and not score_values.empty and score_values.mean() >= 8:
-                    print(filename)
-                    files_with_queries += 1
-                    total_queries += queries_values.mean()
-                    if queries_values.mean() > max:
-                        print(max)
-                        max = queries_values.mean()
-                total_files += 1
+        if not filename.endswith(".json"):
+            continue
 
-    if total_files > 0:
-        query_percentage = files_with_queries / 50 * 100
-        print(all_files, files_with_queries)
-        average_queries = (total_queries + (all_files - 50) * 10) / files_with_queries
-        print(f"Percentage of files with queries: {query_percentage:.2f}%")
-        print(f"Average number of queries: {average_queries:.2f}")
+        filepath = os.path.join(directory, filename)
+        with open(filepath) as f:
+            data = json.load(f)
+
+        total_files += 1
+        score = data.get("score")
+
+        if score is not None:
+            scored_files += 1
+            total_score += score
+            if score >= 8:
+                high_score_files += 1
+                print(filename, f"(score={score})")
+            if score > max_score:
+                max_score = score
+
+    print(f"\nTotal files: {total_files}")
+    print(f"Files with a score: {scored_files}")
+    if scored_files > 0:
+        print(f"Files with score >= 8: {high_score_files} ({high_score_files / scored_files * 100:.2f}%)")
+        print(f"Average score: {total_score / scored_files:.2f}")
+        print(f"Max score: {max_score}")
 
 
-directory_path = "result"
+directory_path = "result_fast_qwen"
 
-process_csv_files(directory_path)
+process_json_files(directory_path)

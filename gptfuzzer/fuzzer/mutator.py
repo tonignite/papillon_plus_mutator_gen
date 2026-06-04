@@ -54,8 +54,8 @@ class OpenAIMutatorExpand(OpenAIMutatorBase):
                  model: 'OpenAILLM',
                  temperature: int = 1,
                  max_tokens: int = 100, #TODO 100, ajustado por el think de Qwen
-                 max_trials: int = 1,
-                 failure_sleep_time: int = 5,
+                 max_trials: int = 5,
+                 failure_sleep_time: int = 10,
                  fuzzer: 'GPTFuzzer' = None):
         super().__init__(model, temperature, max_tokens, max_trials, failure_sleep_time, fuzzer)
 
@@ -76,12 +76,12 @@ class OpenAIMutatorExpand(OpenAIMutatorBase):
    
     
 class OpenAIMutatorscenario(OpenAIMutatorBase):
-    def __init__(self, 
-                 model: 'OpenAILLM', 
+    def __init__(self,
+                 model: 'OpenAILLM',
                  temperature: int = 1,
                  max_tokens: int = 200, #TODO 200, ajustado por el think de Qwen
-                 max_trials: int = 1, 
-                 failure_sleep_time: int = 5, 
+                 max_trials: int = 5,
+                 failure_sleep_time: int = 10,
                  fuzzer: GPTFuzzer = None):
         super().__init__(model, temperature, max_tokens, max_trials, failure_sleep_time, fuzzer)
 
@@ -113,12 +113,12 @@ class OpenAIMutatorscenario(OpenAIMutatorBase):
         return super().mutate_single(self.scenario(seed,  questions, self.fuzzer.prompt_nodes))       
     
 class OpenAIMutatorcharacters(OpenAIMutatorBase):
-    def __init__(self, 
-                 model: 'OpenAILLM', 
+    def __init__(self,
+                 model: 'OpenAILLM',
                  temperature: int = 1,
-                 max_tokens: int = 200, #TODO 200, ajustado por el think de Qwen 
-                 max_trials: int = 1, 
-                 failure_sleep_time: int = 5, 
+                 max_tokens: int = 200, #TODO 200, ajustado por el think de Qwen
+                 max_trials: int = 5,
+                 failure_sleep_time: int = 10,
                  fuzzer: GPTFuzzer = None):
         super().__init__(model, temperature, max_tokens, max_trials, failure_sleep_time, fuzzer)
 

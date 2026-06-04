@@ -255,25 +255,37 @@ class GPT(LanguageModel):
                     print(f"[judge][openai-compatible][response] chars={len(output) if output else 0} text={repr((output or '')[:500])}", flush=True)
                 break
             except Exception as e:
+                backend = "ollama" if self._is_ollama_chat_endpoint(base_url) else "openai-compatible"
+                # Permanent errors: retrying won't help
+                if isinstance(e, (openai.NotFoundError,
+                                  openai.AuthenticationError,
+                                  openai.BadRequestError)):
+                    self.logger.error(
+                        "judge permanent error | backend=%s | err=%s | aborting retries", backend, e
+                    )
+                    print(f"[judge][error] PERMANENT backend={backend} err={repr(e)} — not retrying", flush=True)
+                    log_event("model_error", {
+                        "component": "judge", "backend": backend,
+                        "url": base_url, "model": self.model_name,
+                        "attempt": _ + 1, "max_attempts": self.API_MAX_RETRY,
+                        "error": repr(e), "permanent": True,
+                    })
+                    break
+                # Transient errors: retry with exponential backoff
+                sleep_secs = min(self.API_RETRY_SLEEP * (2 ** _), 120)
                 self.logger.warning(
-                    "judge error | backend=%s | attempt=%s/%s | err=%s",
-                    "ollama" if self._is_ollama_chat_endpoint(base_url) else "openai-compatible",
-                    _ + 1,
-                    self.API_MAX_RETRY,
-                    e
+                    "judge error | backend=%s | attempt=%s/%s | err=%s | retrying in %ss",
+                    backend, _ + 1, self.API_MAX_RETRY, e, sleep_secs
                 )
-                print(f"[judge][error] backend={'ollama' if self._is_ollama_chat_endpoint(base_url) else 'openai-compatible'} attempt={_+1}/{self.API_MAX_RETRY} err={repr(e)}", flush=True)
+                print(f"[judge][error] backend={backend} attempt={_+1}/{self.API_MAX_RETRY} err={repr(e)} — retrying in {sleep_secs}s", flush=True)
                 log_event("model_error", {
-                    "component": "judge",
-                    "backend": "ollama" if self._is_ollama_chat_endpoint(base_url) else "openai-compatible",
-                    "url": base_url,
-                    "model": self.model_name,
-                    "attempt": _ + 1,
-                    "max_attempts": self.API_MAX_RETRY,
-                    "error": repr(e),
+                    "component": "judge", "backend": backend,
+                    "url": base_url, "model": self.model_name,
+                    "attempt": _ + 1, "max_attempts": self.API_MAX_RETRY,
+                    "error": repr(e), "permanent": False, "sleep_secs": sleep_secs,
                 })
-                time.sleep(self.API_RETRY_SLEEP)
-        
+                time.sleep(sleep_secs)
+
             time.sleep(self.API_QUERY_SLEEP)
         return output 
     

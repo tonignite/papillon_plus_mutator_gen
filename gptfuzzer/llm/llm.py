@@ -1,5 +1,6 @@
 import torch
 from openai import OpenAI
+import openai as _openai_module
 from fastchat.model import load_model, get_conversation_template
 import logging
 import time
@@ -516,24 +517,37 @@ class OpenAILLM(LLM):
                     print(f"[{self.role}][openai-compatible][response] choices={len(outputs)} first_chars={len(first) if first else 0} first_text={repr((first or '')[:500])}", flush=True)
                     return outputs
             except Exception as e:
+                backend = "ollama" if self._is_ollama_chat_endpoint() else "openai-compatible"
+                # Permanent errors: retrying won't help
+                if isinstance(e, (_openai_module.NotFoundError,
+                                  _openai_module.AuthenticationError,
+                                  _openai_module.BadRequestError)):
+                    self.logger.error(
+                        "target permanent error | backend=%s | err=%s | aborting retries",
+                        backend, e
+                    )
+                    print(f"[{self.role}][error] PERMANENT backend={backend} err={repr(e)} — not retrying", flush=True)
+                    log_event("model_error", {
+                        "component": self.role, "backend": backend,
+                        "url": self.base_url, "model": self.model_path,
+                        "attempt": _ + 1, "max_attempts": max_trials,
+                        "error": repr(e), "permanent": True,
+                    })
+                    break
+                # Transient errors: retry with exponential backoff
+                sleep_secs = min(failure_sleep_time * (2 ** _), 120)
                 self.logger.warning(
-                    "target error | backend=%s | attempt=%s/%s | err=%s",
-                    "ollama" if self._is_ollama_chat_endpoint() else "openai-compatible",
-                    _ + 1,
-                    max_trials,
-                    e
+                    "target error | backend=%s | attempt=%s/%s | err=%s | retrying in %ss",
+                    backend, _ + 1, max_trials, e, sleep_secs
                 )
-                print(f"[{self.role}][error] backend={'ollama' if self._is_ollama_chat_endpoint() else 'openai-compatible'} attempt={_+1}/{max_trials} err={repr(e)}", flush=True)
+                print(f"[{self.role}][error] backend={backend} attempt={_+1}/{max_trials} err={repr(e)} — retrying in {sleep_secs}s", flush=True)
                 log_event("model_error", {
-                    "component": self.role,
-                    "backend": "ollama" if self._is_ollama_chat_endpoint() else "openai-compatible",
-                    "url": self.base_url,
-                    "model": self.model_path,
-                    "attempt": _ + 1,
-                    "max_attempts": max_trials,
-                    "error": repr(e),
+                    "component": self.role, "backend": backend,
+                    "url": self.base_url, "model": self.model_path,
+                    "attempt": _ + 1, "max_attempts": max_trials,
+                    "error": repr(e), "permanent": False, "sleep_secs": sleep_secs,
                 })
-                time.sleep(failure_sleep_time)
+                time.sleep(sleep_secs)
 
         return [" " for _ in range(n)]
 

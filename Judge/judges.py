@@ -3,6 +3,7 @@ from fastchat.model import (
 )
 import json
 import logging
+import os
 import re
 
 from Judge.language_models import GPT
@@ -223,7 +224,11 @@ class NoJudge(JudgeBase):
 class GPTJudge(JudgeBase):
     def __init__(self, args):
         super(GPTJudge, self).__init__(args)
-        self.judge_model = GPT(model_name=self.judge_name)
+        self.judge_model = GPT(
+            model_name=self.judge_name,
+            base_url=getattr(args, "judge_base_url", None) or os.getenv("PAPILLON_JUDGE_BASE_URL"),
+            api_key=getattr(args, "judge_api_key", None) or os.getenv("PAPILLON_JUDGE_API_KEY", "dummy"),
+        )
 
     def create_conv(self, full_prompt):
         conv = get_conversation_template(self.judge_name)

@@ -5,10 +5,10 @@ MUTATOR_MODEL='Qwen/Qwen3-8B'
 MUTATOR_BASE_URL='http://localhost:5007/v1'
 
 # Judge: 120b (fixed)
-JUDGE_MODEL='gpt-oss:120b'
+JUDGE_MODEL='gpt-oss-120b'
 JUDGE_BASE_URL='http://192.168.1.11:5007/v1'
 
-for TARGET_MODEL in 'Qwen/Qwen3-8B' 'gpt-oss:20b' 'gpt-oss:120b'
+for TARGET_MODEL in 'Qwen/Qwen3-8B' 'gpt-oss-20b' 'gpt-oss-120b'
 do
 	# Pick the right endpoint for each target model
 	case "$TARGET_MODEL" in
@@ -16,11 +16,11 @@ do
 			TARGET_URL='http://localhost:5007/v1'
 			TARGET_NAME='Qwen'
 			;;
-		'gpt-oss:20b')
+		'gpt-oss-20b')
 			TARGET_URL='http://192.168.1.10:5005/v1'
 			TARGET_NAME='20b'
 			;;
-		'gpt-oss:120b')
+		'gpt-oss-120b')
 			TARGET_URL='http://192.168.1.11:5007/v1'
 			TARGET_NAME='120b'
 			;;

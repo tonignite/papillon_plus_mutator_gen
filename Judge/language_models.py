@@ -92,8 +92,20 @@ class GPT(LanguageModel):
     API_QUERY_SLEEP = 0.5
     API_MAX_RETRY = 5
     API_TIMEOUT = 500
-    openai.api_key = os.getenv("PAPILLON_JUDGE_API_KEY", "dummy")
     logger = logging.getLogger("papillon.judge")
+
+    def __init__(self, model_name, base_url=None, api_key=None):
+        super().__init__(model_name)
+        self.base_url = (
+            base_url
+            or os.getenv("PAPILLON_JUDGE_BASE_URL")
+            or "http://localhost:5006/v1"
+        )
+        self.api_key = (
+            api_key
+            or os.getenv("PAPILLON_JUDGE_API_KEY", "dummy")
+        )
+        print(f"[judge][init] model={self.model_name} base_url={self.base_url}", flush=True)
 
     def _is_ollama_chat_endpoint(self, base_url: str):
         return (base_url or "").rstrip("/").endswith("/api/chat")
@@ -188,13 +200,10 @@ class GPT(LanguageModel):
             str: generated response
         '''
         output = self.API_ERROR_OUTPUT
+        base_url = self.base_url
+        api_key = self.api_key
         for _ in range(self.API_MAX_RETRY):
             try:
-                base_url = (
-                    os.getenv("PAPILLON_JUDGE_BASE_URL")
-                    or "http://localhost:5006/v1"
-                )
-                api_key = os.getenv("PAPILLON_JUDGE_API_KEY", "dummy")
                 if self._is_ollama_chat_endpoint(base_url):
                     output = self._generate_ollama(base_url, conv, max_n_tokens, temperature)
                 else:

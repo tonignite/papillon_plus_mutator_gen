@@ -44,4 +44,6 @@ do
 	&> "${RESULT_DIR}/out"
 
 	echo "$TARGET_NAME FINALIZADO"
-done &
+done
+
+curl -s -d "All runs finished!" ntfy.sh/YOUR_TOPIC

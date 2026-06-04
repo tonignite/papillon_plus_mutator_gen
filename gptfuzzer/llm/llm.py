@@ -433,12 +433,6 @@ class OpenAILLM(LLM):
                     content = self._generate_ollama(prompt, temperature, max_tokens)
                     return [content for _ in range(n)]
                 else:
-                    prompt_preview = prompt[:300].replace("\n", "\\n")
-                    print(f"[{self.role}][openai-compatible][request] url={self.base_url} model={self.model_path} max_tokens={max_tokens} temp={temperature} n={n} prompt={prompt_preview}", flush=True)
-                    self.logger.info(
-                        "target request | backend=openai-compatible | url=%s | model=%s | max_tokens=%s | temperature=%s | n=%s | prompt=%s",
-                        self.base_url, self.model_path, max_tokens, temperature, n, prompt_preview
-                    )
                     import json
                     messages_payload = []
                     try:
@@ -456,9 +450,25 @@ class OpenAILLM(LLM):
                     extra_body = {}
                     if self.role == "mutator":
                         extra_body["chat_template_kwargs"] = {"enable_thinking": False}
-                    
+
                     if "192.168.1.10" in (self.base_url or ""):
                         extra_body["keep_alive"] = -1
+
+                    request_body = {
+                        "model": self.model_path,
+                        "messages": messages_payload,
+                        "temperature": temperature,
+                        "max_tokens": max_tokens,
+                        "n": n,
+                    }
+                    if extra_body:
+                        request_body["extra_body"] = extra_body
+                    print(f"[{self.role}][openai-compatible][request] url={self.base_url}/chat/completions\n"
+                          f"  body={json.dumps(request_body, ensure_ascii=False)}", flush=True)
+                    self.logger.info(
+                        "target request | backend=openai-compatible | url=%s/chat/completions | body=%s",
+                        self.base_url, json.dumps(request_body, ensure_ascii=False)
+                    )
 
                     results = self.client.chat.completions.create(
                         model=self.model_path,

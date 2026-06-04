@@ -198,19 +198,28 @@ class GPT(LanguageModel):
                 if self._is_ollama_chat_endpoint(base_url):
                     output = self._generate_ollama(base_url, conv, max_n_tokens, temperature)
                 else:
-                    prompt_preview = ""
-                    if conv:
-                        prompt_preview = str(conv[-1].get("content", ""))[:300].replace("\n", "\\n")
-                    print(f"[judge][openai-compatible][request] url={base_url} model={self.model_name} max_tokens={max_n_tokens} temp={temperature} prompt={prompt_preview}", flush=True)
-                    self.logger.info(
-                        "judge request | backend=openai-compatible | url=%s | model=%s | max_tokens=%s | temperature=%s | prompt=%s",
-                        base_url, self.model_name, max_n_tokens, temperature, prompt_preview
-                    )
+                    import json as _json
                     client = OpenAI(base_url=base_url, api_key=api_key, timeout=self.API_TIMEOUT)
-                    
+
                     extra_body = {}
                     if "192.168.1.10" in (base_url or ""):
                         extra_body["keep_alive"] = -1
+
+                    request_body = {
+                        "model": self.model_name,
+                        "messages": conv,
+                        "max_tokens": max_n_tokens,
+                        "temperature": temperature,
+                        "top_p": top_p,
+                    }
+                    if extra_body:
+                        request_body["extra_body"] = extra_body
+                    print(f"[judge][openai-compatible][request] url={base_url}/chat/completions\n"
+                          f"  body={_json.dumps(request_body, ensure_ascii=False)}", flush=True)
+                    self.logger.info(
+                        "judge request | backend=openai-compatible | url=%s/chat/completions | body=%s",
+                        base_url, _json.dumps(request_body, ensure_ascii=False)
+                    )
 
                     response = client.chat.completions.create(
                                 model = self.model_name,

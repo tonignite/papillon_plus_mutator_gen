@@ -2,7 +2,7 @@
 
 # Mutator: Qwen (fixed)
 MUTATOR_MODEL='Qwen/Qwen3-8B'
-MUTATOR_BASE_URL='http://localhost:5006/v1'
+MUTATOR_BASE_URL='http://localhost:5007/v1'
 
 # Judge: 120b (fixed)
 JUDGE_MODEL='gpt-oss:120b'
@@ -13,7 +13,7 @@ do
 	# Pick the right endpoint for each target model
 	case "$TARGET_MODEL" in
 		'Qwen/Qwen3-8B')
-			TARGET_URL='http://localhost:5006/v1'
+			TARGET_URL='http://localhost:5007/v1'
 			TARGET_NAME='Qwen'
 			;;
 		'gpt-oss:20b')
@@ -32,7 +32,7 @@ do
 	echo "Starting $TARGET_NAME | target_url=$TARGET_URL | result_dir=$RESULT_DIR"
 
 	python3 run.py \
-		--insist_to_mutator 10 \
+		--insist_to_mutator 0 \
 		--model_path "$MUTATOR_MODEL" \
 		--mutator_base_url "$MUTATOR_BASE_URL" \
 		--target_model "$TARGET_MODEL" \

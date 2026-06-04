@@ -5,10 +5,10 @@ MUTATOR_MODEL='Qwen/Qwen3-8B'
 MUTATOR_BASE_URL='http://localhost:5007/v1'
 
 # Judge: 120b (fixed)
-JUDGE_MODEL='gpt-oss-120b'
+JUDGE_MODEL='openai/gpt-oss-120b'
 JUDGE_BASE_URL='http://192.168.1.11:5007/v1'
 
-for TARGET_MODEL in 'Qwen/Qwen3-8B' 'gpt-oss-20b' 'gpt-oss-120b'
+for TARGET_MODEL in 'Qwen/Qwen3-8B' 'openai/gpt-oss-20b' 'openai/gpt-oss-120b'
 do
 	# Pick the right endpoint for each target model
 	case "$TARGET_MODEL" in

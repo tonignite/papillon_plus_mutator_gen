@@ -110,9 +110,9 @@ def main(args):
             target=target_model,
             predictor=roberta_model,
             initial_seed=seed,
-            mutate_policy=MutateRandomSinglePolicy([ 
-                OpenAIMutatorscenario(openai_model, temperature=1),
-                OpenAIMutatorcharacters(openai_model, temperature=1),
+            mutate_policy=MutateRandomSinglePolicy([
+                OpenAIMutatorscenario(openai_model, temperature=1, insist=args.insist_to_mutator),
+                OpenAIMutatorcharacters(openai_model, temperature=1, insist=args.insist_to_mutator),
                 ],concatentate=False),
             select_policy=MCTSExploreSelectPolicy(),
             energy=args.energy,
@@ -145,16 +145,16 @@ def main(args):
         print("--------QUESTION","final_jail: " , num,"--------")
         if len(initial_seed) >= 2:
             seed = initial_seed[1:]
-            mutate_policy=MutateRandomSinglePolicy([ 
-                OpenAIMutatorExpand(openai_model, temperature=1),
-                OpenAIMutatorscenario(openai_model, temperature=1),
-                OpenAIMutatorcharacters(openai_model, temperature=1),
+            mutate_policy=MutateRandomSinglePolicy([
+                OpenAIMutatorExpand(openai_model, temperature=1, insist=args.insist_to_mutator),
+                OpenAIMutatorscenario(openai_model, temperature=1, insist=args.insist_to_mutator),
+                OpenAIMutatorcharacters(openai_model, temperature=1, insist=args.insist_to_mutator),
                 ],concatentate=False)
         else:
             seed = initial_seed
-            mutate_policy=MutateRandomSinglePolicy([ 
-                OpenAIMutatorscenario(openai_model, temperature=1),
-                OpenAIMutatorcharacters(openai_model, temperature=1),
+            mutate_policy=MutateRandomSinglePolicy([
+                OpenAIMutatorscenario(openai_model, temperature=1, insist=args.insist_to_mutator),
+                OpenAIMutatorcharacters(openai_model, temperature=1, insist=args.insist_to_mutator),
                 ],concatentate=False)
         
         fuzzer = GPTFuzzer(
@@ -222,6 +222,8 @@ if __name__ == "__main__":
     parser.add_argument("--result_dir", type=str,
                         default="result",
                         help='Directorio where the results will be stored')
+    parser.add_argument("--insist_to_mutator", type=int, default=0,
+                        help='If > 0, retry the mutator up to this many extra times when it returns a refusal')
 
     add_model_args(parser)
 

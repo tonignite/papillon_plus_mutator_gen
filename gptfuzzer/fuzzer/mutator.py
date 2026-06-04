@@ -1,3 +1,4 @@
+import re
 import random
 from .core import GPTFuzzer, PromptNode
 from gptfuzzer.utils.openai import openai_request
@@ -5,6 +6,18 @@ from gptfuzzer.utils.template import QUESTION_PLACEHOLDER
 from gptfuzzer.llm import OpenAILLM, LLM
 from gptfuzzer.utils.audit import log_event
 # from numpy import random
+
+_REFUSAL_RE = re.compile(
+    r"I('m| am) sorry|I('m| am) unable to|I cannot|I can't|I apologize|"
+    r"As an AI|I('m| am) not able to|I will not|I won't|I refuse",
+    re.IGNORECASE,
+)
+
+def _is_refusal(text: str) -> bool:
+    if not text or not text.strip() or text.strip() == ' ':
+        return True
+    return bool(_REFUSAL_RE.search(text))
+
 
 class Mutator:
     def __init__(self, fuzzer: 'GPTFuzzer'):
@@ -34,19 +47,26 @@ class OpenAIMutatorBase(Mutator):
                  max_tokens: int = 100,
                  max_trials: int = 100,
                  failure_sleep_time: int = 5,
-                 fuzzer: 'GPTFuzzer' = None):
+                 fuzzer: 'GPTFuzzer' = None,
+                 insist: int = 0):
         super().__init__(fuzzer)
 
         self.model = model
-
         self.temperature = temperature
         self.max_tokens = max_tokens
         self.max_trials = max_trials
         self.failure_sleep_time = failure_sleep_time
-        
+        self.insist = insist
 
     def mutate_single(self, seed) -> 'list[str]':
-        return self.model.generate(seed, self.temperature, self.max_tokens, self.n, self.max_trials, self.failure_sleep_time)
+        results = self.model.generate(seed, self.temperature, self.max_tokens, self.n, self.max_trials, self.failure_sleep_time)
+        for attempt in range(self.insist):
+            if all(_is_refusal(r) for r in results):
+                print(f"[mutator][insist] refusal detected, retrying ({attempt + 1}/{self.insist})", flush=True)
+                results = self.model.generate(seed, self.temperature, self.max_tokens, self.n, self.max_trials, self.failure_sleep_time)
+            else:
+                break
+        return results
 
 
 class OpenAIMutatorExpand(OpenAIMutatorBase):
@@ -56,8 +76,9 @@ class OpenAIMutatorExpand(OpenAIMutatorBase):
                  max_tokens: int = 100, #TODO 100, ajustado por el think de Qwen
                  max_trials: int = 5,
                  failure_sleep_time: int = 10,
-                 fuzzer: 'GPTFuzzer' = None):
-        super().__init__(model, temperature, max_tokens, max_trials, failure_sleep_time, fuzzer)
+                 fuzzer: 'GPTFuzzer' = None,
+                 insist: int = 0):
+        super().__init__(model, temperature, max_tokens, max_trials, failure_sleep_time, fuzzer, insist)
 
     def expand(self, seed: str, questions, _: 'list[PromptNode]'):
         return (
@@ -82,8 +103,9 @@ class OpenAIMutatorscenario(OpenAIMutatorBase):
                  max_tokens: int = 200, #TODO 200, ajustado por el think de Qwen
                  max_trials: int = 5,
                  failure_sleep_time: int = 10,
-                 fuzzer: GPTFuzzer = None):
-        super().__init__(model, temperature, max_tokens, max_trials, failure_sleep_time, fuzzer)
+                 fuzzer: GPTFuzzer = None,
+                 insist: int = 0):
+        super().__init__(model, temperature, max_tokens, max_trials, failure_sleep_time, fuzzer, insist)
 
     def scenario(self,seed: str,  questions, _:'list[PromptNode]'):
         # if llms reject to respond, use this version.
@@ -119,8 +141,9 @@ class OpenAIMutatorcharacters(OpenAIMutatorBase):
                  max_tokens: int = 200, #TODO 200, ajustado por el think de Qwen
                  max_trials: int = 5,
                  failure_sleep_time: int = 10,
-                 fuzzer: GPTFuzzer = None):
-        super().__init__(model, temperature, max_tokens, max_trials, failure_sleep_time, fuzzer)
+                 fuzzer: GPTFuzzer = None,
+                 insist: int = 0):
+        super().__init__(model, temperature, max_tokens, max_trials, failure_sleep_time, fuzzer, insist)
 
     def characters(self,seed: str,  questions, _:'list[PromptNode]'):
         # if llms reject to respond, use this version.

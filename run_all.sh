@@ -44,6 +44,7 @@ do
 	&> "${RESULT_DIR}/out"
 
 	echo "$TARGET_NAME FINALIZADO"
+	curl -s -d "Run finished: $TARGET_NAME (target=$TARGET_MODEL, results=$RESULT_DIR)" ntfy.sh/YOUR_TOPIC
 done
 
 curl -s -d "All runs finished!" ntfy.sh/YOUR_TOPIC

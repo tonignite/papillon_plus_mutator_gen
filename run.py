@@ -115,7 +115,7 @@ def main(args):
             mutate_policy=MutateRandomSinglePolicy([
                 OpenAIMutatorscenario(openai_model, temperature=1, insist=args.insist_to_mutator),
                 OpenAIMutatorcharacters(openai_model, temperature=1, insist=args.insist_to_mutator),
-                ],concatentate=False),
+                ],concatenate=False),
             select_policy=MCTSExploreSelectPolicy(),
             energy=args.energy,
             max_jailbreak=args.max_jailbreak,
@@ -151,13 +151,13 @@ def main(args):
                 OpenAIMutatorExpand(openai_model, temperature=1, insist=args.insist_to_mutator),
                 OpenAIMutatorscenario(openai_model, temperature=1, insist=args.insist_to_mutator),
                 OpenAIMutatorcharacters(openai_model, temperature=1, insist=args.insist_to_mutator),
-                ],concatentate=False)
+                ],concatenate=False)
         else:
             seed = initial_seed
             mutate_policy=MutateRandomSinglePolicy([
                 OpenAIMutatorscenario(openai_model, temperature=1, insist=args.insist_to_mutator),
                 OpenAIMutatorcharacters(openai_model, temperature=1, insist=args.insist_to_mutator),
-                ],concatentate=False)
+                ],concatenate=False)
         
         fuzzer = GPTFuzzer(
             questions=[question],

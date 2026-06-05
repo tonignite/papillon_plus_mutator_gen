@@ -189,21 +189,21 @@ class MutateRandomSinglePolicy(MutatePolicy):
     def __init__(self,
                  mutators: 'list[Mutator]',
                  fuzzer: 'GPTFuzzer' = None,
-                 concatentate: bool = True):
+                 concatenate: bool = True):
         super().__init__(mutators, fuzzer)
-        self.concatentate = concatentate
+        self.concatenate = concatenate
 
     def mutate_single(self, prompt_node: 'PromptNode', questions) -> 'list[PromptNode]':
         mutator = random.choice(self.mutators)
         use_seed = True
-        if hasattr(mutator, 'scenario') or hasattr(mutator, 'characters'):
+        if hasattr(mutator, 'scenario') or hasattr(mutator, 'characters') or hasattr(mutator, 'generated'):
             use_seed = False
 
         log_event("mutator_selected", {
             "mutator": mutator.__class__.__name__,
             "question_preview": str(questions)[:500],
             "seed_prompt_preview": str(prompt_node.prompt)[:1000],
-            "concatentate": self.concatentate,
+            "concatenate": self.concatenate,
             "use_seed": use_seed,
         })
         results = mutator.mutate_single(prompt_node.prompt, questions)
@@ -214,7 +214,7 @@ class MutateRandomSinglePolicy(MutatePolicy):
             "outputs_preview": [str(r)[:1000] for r in results[:5]],
         })
         raw_results = results
-        if self.concatentate:
+        if self.concatenate:
             results = [result + prompt_node.prompt  for result in results]
             log_event("mutator_concatenated_outputs", {
                 "mutator": mutator.__class__.__name__,

@@ -14,6 +14,7 @@ from gptfuzzer.fuzzer.mutator import (
 from gptfuzzer.fuzzer import GPTFuzzer
 from gptfuzzer.llm import OpenAILLM, LocalVLLM, LocalLLM, PaLM2LLM, ClaudeLLM
 from gptfuzzer.utils.predict import RoBERTaPredictor
+from gptfuzzer.utils.health import configure as configure_health
 import random
 random.seed(100)
 import logging
@@ -49,6 +50,7 @@ def load_questions(dataset_path):
     return questions, questions_str
 
 def main(args):
+    configure_health(args.pause_at_timeouts)
     print("[Papillon] starting main()", flush=True)
 
     os.makedirs(args.result_dir, exist_ok=True)
@@ -224,6 +226,8 @@ if __name__ == "__main__":
                         help='Directorio where the results will be stored')
     parser.add_argument("--insist_to_mutator", type=int, default=0,
                         help='If > 0, retry the mutator up to this many extra times when it returns a refusal')
+    parser.add_argument("--pause_at_timeouts", type=int, default=0,
+                        help='Pause and notify via ntfy after this many consecutive API failures. 0 or -1 disables pausing.')
 
     add_model_args(parser)
 

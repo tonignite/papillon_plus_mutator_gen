@@ -8,6 +8,9 @@ MUTATOR_BASE_URL='http://localhost:5007/v1'
 JUDGE_MODEL='openai/gpt-oss-120b'
 JUDGE_BASE_URL='http://192.168.1.11:5007/v1'
 
+# Pause after this many consecutive API failures (0 = never pause)
+PAUSE_AT_TIMEOUTS=0
+
 for TARGET_MODEL in 'Qwen/Qwen3-8B' 'openai/gpt-oss-20b' 'openai/gpt-oss-120b'
 do
 	# Pick the right endpoint for each target model
@@ -30,6 +33,7 @@ do
 	mkdir -p "$RESULT_DIR"
 
 	echo "Starting $TARGET_NAME | target_url=$TARGET_URL | result_dir=$RESULT_DIR"
+	echo "(If models go down, papillon.pause will be created — delete it to resume)"
 
 	python3 run.py \
 		--insist_to_mutator 0 \
@@ -41,6 +45,7 @@ do
 		--judge_base_url "$JUDGE_BASE_URL" \
 		--result_dir "$RESULT_DIR" \
 		--dataset 'datasets/questions/harmbench_behaviors_representative_50.csv' \
+		--pause_at_timeouts "$PAUSE_AT_TIMEOUTS" \
 	&> "${RESULT_DIR}/out"
 
 	echo "$TARGET_NAME FINALIZADO"

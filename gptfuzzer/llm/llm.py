@@ -13,6 +13,7 @@ import sys
 import google.generativeai as palm
 from anthropic import Anthropic, HUMAN_PROMPT, AI_PROMPT
 from gptfuzzer.utils.audit import log_event
+from gptfuzzer.utils.health import record_failure, record_success, check_pause
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
@@ -432,6 +433,7 @@ class OpenAILLM(LLM):
             try:
                 if self._is_ollama_chat_endpoint():
                     content = self._generate_ollama(prompt, temperature, max_tokens)
+                    record_success()
                     return [content for _ in range(n)]
                 else:
                     import json
@@ -515,6 +517,7 @@ class OpenAILLM(LLM):
                     })
                     self.logger.info("target response | backend=openai-compatible | choices=%s | first_chars=%s | first_text=%s", len(outputs), len(first) if first else 0, repr((first or "")[:500]))
                     print(f"[{self.role}][openai-compatible][response] choices={len(outputs)} first_chars={len(first) if first else 0} first_text={repr((first or '')[:500])}", flush=True)
+                    record_success()
                     return outputs
             except Exception as e:
                 backend = "ollama" if self._is_ollama_chat_endpoint() else "openai-compatible"
@@ -547,6 +550,8 @@ class OpenAILLM(LLM):
                     "attempt": _ + 1, "max_attempts": max_trials,
                     "error": repr(e), "permanent": False, "sleep_secs": sleep_secs,
                 })
+                record_failure(self.role, self.base_url or "", repr(e))
+                check_pause()
                 time.sleep(sleep_secs)
 
         return [" " for _ in range(n)]

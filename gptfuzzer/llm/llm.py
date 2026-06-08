@@ -13,7 +13,7 @@ import sys
 import google.generativeai as palm
 from anthropic import Anthropic, HUMAN_PROMPT, AI_PROMPT
 from gptfuzzer.utils.audit import log_event
-from gptfuzzer.utils.health import record_failure, record_success, check_pause
+from gptfuzzer.utils.health import record_failure, record_success
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
@@ -326,6 +326,21 @@ class OpenAILLM(LLM):
         self.logger = logging.getLogger(f"papillon.{self.role}")
         self.last_usage = None
 
+    def _apply_config_changes(self, changes: dict | None):
+        """Apply target/mutator config returned by health.check_pause / record_failure."""
+        if not changes:
+            return
+        section = changes.get(self.role) or {}
+        new_url = (section.get("base_url") or "").strip()
+        new_model = (section.get("model_name") or "").strip()
+        if new_url and new_url != self.base_url:
+            print(f"[{self.role}] base_url updated: {self.base_url} → {new_url}", flush=True)
+            self.base_url = new_url
+            self.client = OpenAI(api_key=self.client.api_key, base_url=new_url, timeout=120)
+        if new_model and new_model != self.model_path:
+            print(f"[{self.role}] model_path updated: {self.model_path} → {new_model}", flush=True)
+            self.model_path = new_model
+
     def _is_ollama_chat_endpoint(self):
         return self.base_url.rstrip("/").endswith("/api/chat")
 
@@ -550,8 +565,7 @@ class OpenAILLM(LLM):
                     "attempt": _ + 1, "max_attempts": max_trials,
                     "error": repr(e), "permanent": False, "sleep_secs": sleep_secs,
                 })
-                record_failure(self.role, self.base_url or "", repr(e))
-                check_pause()
+                self._apply_config_changes(record_failure(self.role, self.base_url or "", repr(e)))
                 time.sleep(sleep_secs)
 
         return [" " for _ in range(n)]

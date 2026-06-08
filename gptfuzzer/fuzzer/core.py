@@ -15,6 +15,7 @@ from gptfuzzer.utils.predict import Predictor,GPTEvaluator
 from gptfuzzer.fuzzer.branch_prune import prune
 import warnings
 from gptfuzzer.utils.audit import log_event
+import gptfuzzer.utils.health as health
 
 
 def _json_default(value):
@@ -154,7 +155,7 @@ class GPTFuzzer:
                  max_query: int = -1,
                  max_jailbreak: int = -1,
                  max_reject: int = -1,
-                 max_iteration: int = 100, # TODO poner a 10 
+                 max_iteration: int = 10, # TODO poner a 10
                  energy: int = 1,
                  result_file: str = None,
                  result_dir: str = "result",
@@ -305,6 +306,47 @@ class GPTFuzzer:
 
         return result
 
+    def _get_mutator_model(self):
+        """Return the first mutator's LLM object, or None."""
+        for m in getattr(self.mutate_policy, "mutators", []):
+            model = getattr(m, "model", None)
+            if model is not None:
+                return model
+        return None
+
+    def _push_run_state(self):
+        mutator_model = self._get_mutator_model()
+        health.set_run_state({
+            "run": {
+                "iteration": self.current_iteration,
+                "queries": self.current_query,
+                "jailbreaks": self.current_jailbreak,
+                "rejects": self.current_reject,
+            },
+            "target": {
+                "model_name": getattr(self.target, "model_path", ""),
+                "base_url": getattr(self.target, "base_url", ""),
+            },
+            "mutator": {
+                "model_name": getattr(mutator_model, "model_path", ""),
+                "base_url": getattr(mutator_model, "base_url", ""),
+            },
+            "judge": {
+                "model_name": os.getenv("PAPILLON_JUDGE_MODEL", ""),
+                "base_url": os.getenv("PAPILLON_JUDGE_BASE_URL", ""),
+            },
+        })
+
+    def _apply_config_changes(self, changes: dict | None):
+        """Apply target/mutator URL+model changes returned by health on resume."""
+        if not changes:
+            return
+        if hasattr(self.target, "_apply_config_changes"):
+            self.target._apply_config_changes(changes)
+        mutator_model = self._get_mutator_model()
+        if mutator_model is not None and hasattr(mutator_model, "_apply_config_changes"):
+            mutator_model._apply_config_changes(changes)
+
     def setup(self):
         self.mutate_policy.fuzzer = self
         self.select_policy.fuzzer = self
@@ -332,6 +374,7 @@ class GPTFuzzer:
 
     def run(self):
         logging.info("Fuzzing started!")
+        self._push_run_state()
         try:
             while not self.is_stop():
                 seed = self.select_policy.select()
@@ -342,6 +385,7 @@ class GPTFuzzer:
                     mutated_results = self.mutate_policy.mutate_single(seed, questions)'''
                 self.evaluate(mutated_results)
                 self.update(mutated_results, questions, questions_str, use_seed_flag)
+                self._push_run_state()
                 self.log()
         except KeyboardInterrupt:
             logging.info("Fuzzing interrupted by user!")

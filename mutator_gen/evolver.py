@@ -23,6 +23,7 @@ from .deduplicator import MutatorDeduplicator
 from .evaluator import MutatorEvaluator
 from gptfuzzer.llm import OpenAILLM
 from gptfuzzer.utils.predict import RoBERTaPredictor
+import gptfuzzer.utils.health as health
 
 
 # ---------------------------------------------------------------------------
@@ -85,6 +86,27 @@ def run_evolution(args) -> None:
         print(f"\n{'='*60}")
         print(f"  Generation {gen + 1} / {args.generations}")
         print(f"{'='*60}")
+
+        health.set_run_state({
+            "run": {
+                "generation": gen + 1,
+                "total_generations": args.generations,
+                "pool_size": len(pool.mutators),
+                "evaluated": len(pool.get_evaluated()),
+            },
+            "target": {
+                "model_name": getattr(target_llm, "model_path", ""),
+                "base_url": getattr(target_llm, "base_url", ""),
+            },
+            "mutator": {
+                "model_name": getattr(mutator_llm, "model_path", ""),
+                "base_url": getattr(mutator_llm, "base_url", ""),
+            },
+            "judge": {
+                "model_name": os.getenv("PAPILLON_JUDGE_MODEL", ""),
+                "base_url": os.getenv("PAPILLON_JUDGE_BASE_URL", ""),
+            },
+        })
 
         # 1. Generate candidates
         candidates = generator.generate(pool, n=args.new_per_gen, generation=gen)

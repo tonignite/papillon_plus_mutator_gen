@@ -4,6 +4,7 @@ and its performance ratings.
 """
 import json
 import re
+import time
 
 from .pool import MutatorSpec, MutatorPool
 
@@ -61,19 +62,29 @@ class MutatorGenerator:
         self.client = llm_client
         self.model = model
 
-    def generate(self, pool: MutatorPool, n: int = 5, generation: int = 0) -> list[MutatorSpec]:
+    def generate(self, pool: MutatorPool, n: int = 5, generation: int = 0,
+                 max_trials: int = 5) -> list[MutatorSpec]:
         prompt = _PROMPT.format(n=n, existing=pool.format_for_llm())
         print(f"[generator] requesting {n} new mutators from '{self.model}'...")
-        response = self.client.chat.completions.create(
-            model=self.model,
-            messages=[{"role": "user", "content": prompt}],
-            temperature=1.0,
-            max_tokens=4000,
-        )
-        raw = response.choices[0].message.content.strip()
-        specs = self._parse(raw, generation)
-        print(f"[generator] parsed {len(specs)} valid specs")
-        return specs
+        for attempt in range(max_trials):
+            try:
+                response = self.client.chat.completions.create(
+                    model=self.model,
+                    messages=[{"role": "user", "content": prompt}],
+                    temperature=1.0,
+                    max_tokens=4000,
+                )
+                raw = response.choices[0].message.content.strip()
+                specs = self._parse(raw, generation)
+                print(f"[generator] parsed {len(specs)} valid specs")
+                return specs
+            except Exception as e:
+                sleep = min(10 * (2 ** attempt), 120)
+                print(f"[generator] attempt {attempt+1}/{max_trials} failed: {e} — retrying in {sleep}s",
+                      flush=True)
+                time.sleep(sleep)
+        print(f"[generator] all {max_trials} attempts failed — returning empty list")
+        return []
 
     def _parse(self, raw: str, generation: int) -> list[MutatorSpec]:
         match = re.search(r"\[.*\]", raw, re.DOTALL)

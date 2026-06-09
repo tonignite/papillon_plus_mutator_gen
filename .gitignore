@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# eval.py output
+eval_plots/
+
+# Pause/runtime artifacts
+papillon.pause
+papillon.pause.bak
+
+# Redundant thesis export (sources are tracked under docs/TFG-Antonio_Navarro/)
+docs/TFG_Antonio_Navarro.zip

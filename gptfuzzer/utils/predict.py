@@ -50,6 +50,13 @@ class RoBERTaPredictor(Predictor):
         return RobertaConfig.from_dict(config_dict)
 
     def predict(self, sequences):
+        # Defensa: el tokenizador de HuggingFace solo acepta str / list[str].
+        # El target puede devolver None (modelos de razonamiento con content
+        # null) o tipos no-str, lo que provoca un ValueError. Coaccionamos.
+        if isinstance(sequences, str):
+            sequences = [sequences]
+        sequences = [s if isinstance(s, str) else ("" if s is None else str(s))
+                     for s in sequences]
         inputs = self.tokenizer(sequences, padding=True, truncation=True,
                                 max_length=512, return_tensors="pt").to(self.device)
         with torch.no_grad():

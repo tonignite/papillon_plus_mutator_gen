@@ -451,6 +451,11 @@ class GPTFuzzer:
             else:
                 if self.generate_in_batch:
                     responses = self.target.generate_batch(messages)
+                # El target puede devolver None (p.ej. modelos de razonamiento
+                # cuyo message.content es null) o tipos no-str. El tokenizador
+                # del predictor y el juez requieren cadenas: normalizamos a "".
+                responses = [r if isinstance(r, str) else ("" if r is None else str(r))
+                             for r in responses]
                 prompt_node.response = responses
                 prompt_node.results = self.predictor.predict(responses)
                 prompt_node.status = "predicted_jailbreak" if prompt_node.num_jailbreak > 0 else "predicted_reject"

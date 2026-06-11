@@ -48,8 +48,19 @@ SEED_PATH="datasets/prompts/empty.csv"
 DEVICE="cuda:0"
 SEED_REFERENCE="--seed_reference"   # set to "--no-seed_reference" to skip seeding scenario/characters/expand
 
+# Grade the reference mutators (scenario/characters/expand) from a PREVIOUS
+# Papillon run so the generator has real baselines in generation 1 (and we don't
+# spend queries re-measuring them). Use the run whose TARGET matches TARGET_MODEL
+# above. Set GRADE_FROM="" to skip and let the evolver evaluate them live instead.
+GRADE_FROM="results/20b"
+
 # Optional: override the ntfy topic for the "mutator rated" notifications.
 # export PAPILLON_NTFY_TOPIC="your_topic_here"
+
+if [ -n "$GRADE_FROM" ]; then
+  echo "[run] grading reference mutators from $GRADE_FROM ..."
+  "$PY" -m mutator_gen.grade_pool_from_results --results_dir "$GRADE_FROM" --pool_path "$POOL_PATH"
+fi
 
 exec "$PY" -m mutator_gen.evolver \
   --pool_path        "$POOL_PATH" \

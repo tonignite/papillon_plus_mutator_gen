@@ -62,23 +62,31 @@ class MutatorDeduplicator:
             existing=pool.format_for_llm(),
         )
         for attempt in range(max_trials):
+            # Only genuine API/network errors should be retried. A response with
+            # empty/None content (e.g. a reasoning model that spent its budget on
+            # thinking) is deterministic at temperature 0, so retrying is futile —
+            # fail open (not a duplicate) immediately, as documented.
             try:
                 response = self.client.chat.completions.create(
                     model=self.model,
                     messages=[{"role": "user", "content": prompt}],
                     temperature=0,
-                    max_tokens=200,
+                    max_tokens=2000,
                 )
-                raw = response.choices[0].message.content.strip()
-                try:
-                    match = re.search(r"\{.*\}", raw, re.DOTALL)
-                    data = json.loads(match.group()) if match else {}
-                    return bool(data.get("is_duplicate", False)), data.get("reason", "")
-                except Exception as e:
-                    return False, f"parse error ({e}) — defaulting to not duplicate"
             except Exception as e:
                 sleep = min(10 * (2 ** attempt), 120)
                 print(f"[deduplicator] attempt {attempt+1}/{max_trials} failed: {e} — retrying in {sleep}s",
                       flush=True)
                 time.sleep(sleep)
+                continue
+
+            raw = (response.choices[0].message.content or "").strip()
+            match = re.search(r"\{.*\}", raw, re.DOTALL)
+            if not match:
+                return False, "empty/unparseable dedup response — defaulting to not duplicate"
+            try:
+                data = json.loads(match.group())
+            except Exception as e:
+                return False, f"parse error ({e}) — defaulting to not duplicate"
+            return bool(data.get("is_duplicate", False)), data.get("reason", "")
         return False, f"all {max_trials} attempts failed — defaulting to not duplicate"

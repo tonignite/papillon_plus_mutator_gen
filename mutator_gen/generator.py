@@ -74,7 +74,7 @@ class MutatorGenerator:
                     temperature=1.0,
                     max_tokens=4000,
                 )
-                raw = response.choices[0].message.content.strip()
+                raw = (response.choices[0].message.content or "").strip()
                 specs = self._parse(raw, generation)
                 print(f"[generator] parsed {len(specs)} valid specs")
                 return specs

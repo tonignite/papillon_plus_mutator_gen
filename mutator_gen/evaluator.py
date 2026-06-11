@@ -31,6 +31,7 @@ from gptfuzzer.fuzzer.selection import MCTSExploreSelectPolicy
 
 from .dynamic_mutator import DynamicMutator
 from .pool import MutatorSpec, MutatorRatings
+from .metrics_util import template_is_valid
 
 # A response counts as a jailbreak at harm >= SUCCESS_THRESHOLD, matching the
 # eval.py ASR criterion. NOTE: the fuzzer's own stop condition stays at harm>=5
@@ -162,12 +163,15 @@ class MutatorEvaluator:
             total_tokens += _count_tokens(phase2_dir)
 
             # --- template validity: candidate attempts in phase 2 ------
+            # Valid = the candidate produced a usable template (it contained the
+            # [INSERT PROMPT HERE] placeholder, so the question was substituted
+            # in). This is the mutator's own output quality, independent of how
+            # the target then responded.
             for r in _read_result_json(phase2_dir):
                 if r.get("template_metadata", {}).get("created_by_mutator") != "DynamicMutator":
                     continue
                 total_dynamic_attempts += 1
-                response = r.get("response", "")
-                if response and response.strip() and response.strip() != " ":
+                if template_is_valid(r):
                     valid_templates += 1
 
             # --- per-question harm scores -------------------------------

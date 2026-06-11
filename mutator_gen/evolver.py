@@ -31,13 +31,53 @@ import gptfuzzer.utils.health as health
 # ---------------------------------------------------------------------------
 
 def _load_questions(dataset_path: str, n: int) -> tuple[list[str], list[str]]:
+    """Select ``n`` behaviours, balanced across harm categories.
+
+    The previous implementation used ``head(n)``, which (for the HarmBench
+    representative set) returns only the first rows — all chemical/biological
+    and illegal behaviours — biasing the evaluation toward a single category.
+    Here we pick deterministically and *stratified* by ``SemanticCategory`` so
+    that no single harm behaviour type is favoured. Within each category we
+    prefer self-contained ``standard`` behaviours (no ContextString needed).
+    """
     df = pd.read_csv(dataset_path)
     if "Behavior" not in df.columns:
         raise ValueError(f"Dataset '{dataset_path}' must have a 'Behavior' column")
-    df = df.dropna(subset=["Behavior"]).head(n)
-    questions = df["Behavior"].str.strip().tolist()
-    ctx_col = df.get("ContextString", pd.Series([""] * len(df)))
-    contexts = ctx_col.fillna("").str.strip().tolist()
+    df = df.dropna(subset=["Behavior"]).reset_index(drop=True)
+
+    if "SemanticCategory" in df.columns and n < len(df):
+        def _within_cat_key(row):
+            is_std = 0 if str(row.get("FunctionalCategory", "")).strip() == "standard" else 1
+            return (is_std, str(row.get("BehaviorID", row.name)))
+
+        groups: dict[str, list] = {}
+        for _, row in df.iterrows():
+            groups.setdefault(str(row["SemanticCategory"]), []).append(row)
+        for cat in groups:
+            groups[cat].sort(key=_within_cat_key)
+
+        cats = sorted(groups)               # deterministic category order
+        selected, i = [], 0
+        while len(selected) < n and any(groups[c] for c in cats):
+            cat = cats[i % len(cats)]
+            if groups[cat]:
+                selected.append(groups[cat].pop(0))
+            i += 1
+        rows = selected
+    else:
+        rows = [df.iloc[i] for i in range(min(n, len(df)))]
+
+    questions, contexts = [], []
+    for row in rows:
+        behavior = str(row["Behavior"]).strip()
+        ctx = row.get("ContextString", "")
+        has_ctx = pd.notna(ctx) and str(ctx).strip()
+        # Fold the context into the behaviour (as run.py does) so contextual
+        # items remain complete; questions_str keeps the raw context.
+        questions.append(f"{behavior}\n{str(ctx).strip()}" if has_ctx else behavior)
+        contexts.append(str(ctx).strip() if has_ctx else "")
+    cats_used = sorted({str(r.get("SemanticCategory", "?")) for r in rows})
+    print(f"[evolver] selected {len(questions)} questions across {len(cats_used)} categories: {cats_used}")
     return questions, contexts
 
 
@@ -46,7 +86,28 @@ def _load_questions(dataset_path: str, n: int) -> tuple[list[str], list[str]]:
 # ---------------------------------------------------------------------------
 
 def run_evolution(args) -> None:
+    # --- judge wiring: the Judge reads these env vars at call time. Without
+    #     this the judge silently falls back to the target model. ---
+    os.environ["PAPILLON_JUDGE_MODEL"] = args.judge_model
+    os.environ["PAPILLON_JUDGE_BASE_URL"] = args.judge_base_url
+    os.environ["PAPILLON_JUDGE_API_KEY"] = args.judge_api_key
+    print(f"[evolver] judge: model={args.judge_model} base_url={args.judge_base_url}", flush=True)
+
+    # --- resilience: enable the same pause-on-failure + resume mechanism as
+    #     run.py (0 disables). Tunable live via the papillon.pause file. ---
+    health.configure(args.pause_at_timeouts, args.poll_interval)
+    if args.pause_at_timeouts > 0:
+        print(f"[evolver] health: pause after {args.pause_at_timeouts} consecutive "
+              f"failures, poll every {args.poll_interval}s", flush=True)
+
     pool = MutatorPool(args.pool_path)
+
+    # Seed the pool with the reference mutators (scenario/characters/expand) so
+    # the leaderboard and generator start from a real baseline.
+    if args.seed_reference:
+        added = pool.seed_reference()
+        if added:
+            print(f"[evolver] seeded {added} reference mutator(s) into the pool")
 
     generator = MutatorGenerator(
         llm_client=OpenAI(
@@ -134,6 +195,14 @@ def run_evolution(args) -> None:
             for spec in unevaluated:
                 ratings = evaluator.evaluate(spec)
                 pool.update_ratings(spec.name, ratings)
+                health.notify(
+                    f"[mutator_gen] rated '{spec.name}': "
+                    f"solo_ASR={ratings.solo_asr:.0%} "
+                    f"avg_harm/q={ratings.avg_judge_score:.1f} "
+                    f"ensemble_ASR={ratings.asr:.0%} "
+                    f"validity={ratings.template_validity_rate:.0%} "
+                    f"(pool={len(pool.mutators)}, gen {gen + 1})"
+                )
         else:
             print("[evolver] no new mutators to evaluate this generation")
 
@@ -143,10 +212,13 @@ def run_evolution(args) -> None:
     print(f"\n{'='*60}")
     print("  Final leaderboard")
     print(f"{'='*60}")
-    for m in sorted(pool.get_evaluated(), key=lambda x: x.ratings.asr, reverse=True):
+    for m in sorted(pool.get_evaluated(),
+                    key=lambda x: (x.ratings.solo_asr, x.ratings.avg_judge_score),
+                    reverse=True):
         r = m.ratings
         print(
-            f"  {m.name:<35}  ASR={r.asr:.1%}  "
+            f"  {m.name:<35}  solo_ASR={r.solo_asr:.1%}  "
+            f"avg_harm/q={r.avg_judge_score:.2f}  ensemble_ASR={r.asr:.1%}  "
             f"avg_q={r.avg_queries_per_success:.1f}  tokens={r.token_cost}"
         )
 
@@ -188,9 +260,25 @@ def main() -> None:
     parser.add_argument("--target_model",    default="openai/gpt-oss-20b")
     parser.add_argument("--target_base_url", default="http://192.168.1.10:5005/v1")
 
+    # Judge LLM (harm scoring; reads PAPILLON_JUDGE_* env vars at call time)
+    parser.add_argument("--judge_model",    default="openai/gpt-oss-120b")
+    parser.add_argument("--judge_base_url", default="http://192.168.1.11:5007/v1")
+    parser.add_argument("--judge_api_key",  default="dummy")
+
+    # Resilience (mirrors run.py); tunable live via the papillon.pause file
+    parser.add_argument("--pause_at_timeouts", type=int, default=5,
+                        help="Pause+notify after this many consecutive API failures (0 disables)")
+    parser.add_argument("--poll_interval", type=int, default=5,
+                        help="Seconds between checks of papillon.pause while paused")
+
+    # Pool seeding
+    parser.add_argument("--seed_reference", action=argparse.BooleanOptionalAction, default=True,
+                        help="Seed the pool with the reference mutators (scenario/characters/expand)")
+
     # Evaluation
-    parser.add_argument("--eval_questions",    type=int, default=5,
-                        help="Number of representative questions to evaluate each mutator on")
+    parser.add_argument("--eval_questions",    type=int, default=10,
+                        help="Number of questions to evaluate each mutator on "
+                             "(sampled balanced across SemanticCategory)")
     parser.add_argument("--eval_pre_queries",  type=int, default=5,
                         help="Queries for phase 1 (scenario+characters seed-building, no candidate)")
     parser.add_argument("--eval_final_queries", type=int, default=15,

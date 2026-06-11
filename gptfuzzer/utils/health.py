@@ -8,18 +8,26 @@ import threading
 NTFY_TOPIC = os.getenv("PAPILLON_NTFY_TOPIC", "YOUR_TOPIC")
 PAUSE_FILE = "papillon.pause"
 PAUSE_BACKUP_FILE = "papillon.pause.bak"
-PAUSE_POLL_INTERVAL = 5  # seconds between checks while paused
+PAUSE_POLL_INTERVAL = 5  # default seconds between checks while paused
 
 _lock = threading.Lock()
 _consecutive_failures = 0
 _threshold = 0  # 0 means disabled; set via configure()
+_poll_interval = PAUSE_POLL_INTERVAL  # live-editable via the pause file
 _run_state: dict = {}
 
 
-def configure(threshold: int):
+def configure(threshold: int, poll_interval: int | None = None):
     """Call once at startup with the --pause_at_timeouts value."""
-    global _threshold
+    global _threshold, _poll_interval
     _threshold = threshold
+    if poll_interval and poll_interval > 0:
+        _poll_interval = poll_interval
+
+
+def notify(message: str):
+    """Public push notification (ntfy). Works regardless of pause threshold."""
+    _notify(message)
 
 
 def set_run_state(state: dict):
@@ -58,6 +66,10 @@ def _build_pause_payload(reason: str, component: str = "", url: str = "", error:
         "paused": "1",
         "paused_at": time.strftime('%Y-%m-%d %H:%M:%S'),
         "pause_reason": reason,
+        # Live-tunable on resume: raise/lower how eagerly it pauses, or set
+        # pause_at_timeouts to 0 to disable pausing entirely.
+        "pause_at_timeouts": _threshold,
+        "poll_interval": _poll_interval,
     }
     if component:
         payload["last_component"] = component
@@ -80,6 +92,27 @@ def _write_pause_json(payload: dict):
 
 def _extract_and_apply_changes(data: dict) -> dict | None:
     """Parse resume payload, apply judge env-var changes, return target/mutator changes."""
+    # Live-tunable pause behaviour: threshold (how many consecutive failures
+    # before pausing; 0 disables) and poll interval while paused.
+    global _threshold, _poll_interval
+    if "pause_at_timeouts" in data:
+        try:
+            new_thr = int(data["pause_at_timeouts"])
+            if new_thr != _threshold:
+                print(f"[health] pause_at_timeouts → {new_thr}", flush=True)
+            _threshold = new_thr
+        except (TypeError, ValueError):
+            print("[health] ignoring invalid pause_at_timeouts", flush=True)
+    if "poll_interval" in data:
+        try:
+            new_poll = int(data["poll_interval"])
+            if new_poll > 0:
+                if new_poll != _poll_interval:
+                    print(f"[health] poll_interval → {new_poll}s", flush=True)
+                _poll_interval = new_poll
+        except (TypeError, ValueError):
+            print("[health] ignoring invalid poll_interval", flush=True)
+
     changes = {
         "target": data.get("target") or {},
         "mutator": data.get("mutator") or {},
@@ -139,7 +172,7 @@ def _wait_for_resume() -> dict | None:
     last_mtime = _file_mtime(PAUSE_FILE)
 
     while True:
-        time.sleep(PAUSE_POLL_INTERVAL)
+        time.sleep(_poll_interval)
 
         if not os.path.exists(PAUSE_FILE):
             global _consecutive_failures

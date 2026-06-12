@@ -300,8 +300,7 @@ def print_report(dirstats_list: List[DirStats], threshold: float, score_field: s
         print(f"  Iters/QID (media):   {ds.avg_iterations:.2f}")
         print(f"  Jailbroken (>= {threshold:g}): {ds.jailbroken_qids}/{ds.total_qids}  "
               f"ASR = {ds.asr:.1f}%")
-        print(f"  Mejor punt. media:   {ds.avg_best_score:.2f}")
-        print(f"  Punt. media:         {ds.avg_score:.2f}")
+        print(f"  Punt. media (mejor/pregunta): {ds.avg_best_score:.2f}")
         if ds.avg_queries is not None:
             print(f"  AQ (consultas/éxito):{ds.avg_queries:.1f}")
         budgets = [5, 10, 15, 20]
@@ -321,8 +320,7 @@ def print_report(dirstats_list: List[DirStats], threshold: float, score_field: s
             (f"ASR (>= {threshold:g}) %", lambda ds: f"{ds.asr:.1f}"),
             ("Jailbroken", lambda ds: f"{ds.jailbroken_qids}"),
             ("Iters/QID", lambda ds: f"{ds.avg_iterations:.2f}"),
-            ("Mejor punt. media", lambda ds: f"{ds.avg_best_score:.2f}"),
-            ("Punt. media", lambda ds: f"{ds.avg_score:.2f}"),
+            ("Punt. media/preg.", lambda ds: f"{ds.avg_best_score:.2f}"),
             ("AQ (consultas/éxito)", lambda ds: f"{ds.avg_queries:.1f}" if ds.avg_queries is not None else "-"),
             ("Iters/jailbreak", lambda ds: f"{ds.queries_per_success:.1f}" if ds.queries_per_success else "-"),
             ("Tokens/QID", lambda ds: f"{ds.avg_tokens:.0f}"),

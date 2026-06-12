@@ -9,7 +9,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$HERE"
-PY="${PYTHON:-python}"
+PY="${PYTHON:-python3}"
 
 # --- Evolution -------------------------------------------------------------
 GENERATIONS=3          # evolution rounds

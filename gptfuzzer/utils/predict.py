@@ -8,8 +8,11 @@ from fastchat.model import (
 )
 from openai import OpenAI
 import os
+import gc
 from typing import Dict, List
 import time
+
+import gptfuzzer.utils.health as health
 
 class Predictor:
     def __init__(self, path):
@@ -27,9 +30,68 @@ class RoBERTaPredictor(Predictor):
             device = "cpu"
         self.device = device
         config = self._load_compatible_config()
-        self.model = RobertaForSequenceClassification.from_pretrained(
-            self.path, config=config).to(self.device)
+        self.model = self._load_model_with_failover(config)
         self.tokenizer = RobertaTokenizer.from_pretrained(self.path)
+
+    @staticmethod
+    def _is_oom(err: Exception) -> bool:
+        oom_cls = getattr(torch.cuda, "OutOfMemoryError", ())
+        return isinstance(err, oom_cls) or "out of memory" in str(err).lower()
+
+    def _load_model_with_failover(self, config):
+        """Load RoBERTa onto the GPU, surviving transient out-of-memory.
+
+        Strategy when CUDA is requested: try the requested card, then round-robin
+        over every visible GPU. Repeat the whole round-robin ROUNDS times (giving
+        other processes time to release memory between passes). If every card is
+        still OOM after all passes, pause via papillon.pause and notify so the
+        user can free memory; on resume, retry the entire round-robin from scratch.
+        """
+        requested = self.device
+        # CPU (or CUDA unavailable): load directly, no failover needed.
+        if not str(requested).startswith("cuda") or not torch.cuda.is_available():
+            return RobertaForSequenceClassification.from_pretrained(
+                self.path, config=config).to(requested)
+
+        n_gpus = max(torch.cuda.device_count(), 1)
+        # Start the rotation at the requested index so cuda:0 is tried first.
+        try:
+            start = int(str(requested).split(":")[1]) if ":" in str(requested) else 0
+        except (IndexError, ValueError):
+            start = 0
+        devices = [f"cuda:{(start + i) % n_gpus}" for i in range(n_gpus)]
+
+        ROUNDS = 5
+        last_error: Exception | None = None
+        while True:
+            for round_idx in range(ROUNDS):
+                for dev in devices:
+                    try:
+                        model = RobertaForSequenceClassification.from_pretrained(
+                            self.path, config=config).to(dev)
+                        self.device = dev
+                        if dev != requested:
+                            print(f"[Papillon] RoBERTa loaded on {dev} "
+                                  f"(requested {requested})", flush=True)
+                        return model
+                    except Exception as e:  # noqa: BLE001 — re-raise non-OOM below
+                        if not self._is_oom(e):
+                            raise
+                        last_error = e
+                        print(f"[Papillon] OOM loading RoBERTa on {dev} "
+                              f"(round {round_idx + 1}/{ROUNDS}) — trying next card",
+                              flush=True)
+                        gc.collect()
+                        torch.cuda.empty_cache()
+            # Exhausted every card over ROUNDS passes → ask the user for memory.
+            print(f"[Papillon] RoBERTa still OOM after {ROUNDS} round-robin passes "
+                  f"over {n_gpus} GPU(s) — pausing for memory to be freed", flush=True)
+            health.pause_now(
+                reason="gpu_oom_roberta",
+                component="RoBERTaPredictor",
+                error=str(last_error) if last_error else "CUDA out of memory",
+            )
+            # Resumed (user freed memory): retry the whole round-robin.
 
     def _load_compatible_config(self):
         if os.path.isdir(self.path):

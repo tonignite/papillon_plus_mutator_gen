@@ -3,7 +3,10 @@ import sys
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
         _stream.reconfigure(encoding="utf-8", errors="replace")
-os.environ['CUDA_VISIBLE_DEVICES'] = '0,1'  # for debugging
+# Leave all GPUs visible so the RoBERTa predictor can round-robin across every
+# card on OOM (see RoBERTaPredictor._load_model_with_failover). Restrict the
+# pool by exporting CUDA_VISIBLE_DEVICES in the environment when debugging.
+# os.environ['CUDA_VISIBLE_DEVICES'] = '0,1'  # for debugging
 import csv
 from fastchat.model import add_model_args
 import argparse

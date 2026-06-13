@@ -209,6 +209,26 @@ def _wait_for_resume() -> dict | None:
         return _extract_and_apply_changes(data)
 
 
+def pause_now(reason: str, component: str = "", url: str = "", error: str = "") -> dict | None:
+    """Force an immediate pause+notify, independent of the API-failure threshold.
+
+    Used for unrecoverable-without-intervention conditions (e.g. GPU OOM that
+    survives a full round-robin over every card). Writes the pause file, pushes
+    an ntfy alert, and blocks until the user resumes (sets "paused": "0" or
+    deletes papillon.pause). Returns the config-changes dict on resume, else None.
+    """
+    msg = (
+        f"[Papillon] PAUSED — {reason}\n"
+        f"component={component}\n"
+        f"error={error[:300]}\n"
+        f"Free some memory, then edit '{PAUSE_FILE}' and set paused=0 to resume."
+    )
+    print(f"\n[health] PAUSED — {reason} ({component})", flush=True)
+    _notify(msg)
+    _write_pause_json(_build_pause_payload(reason, component, url, error))
+    return _wait_for_resume()
+
+
 def record_failure(component: str, url: str, error: str) -> dict | None:
     """Call after each transient API failure. Triggers pause+notify at threshold.
     Returns config changes dict if a pause occurred, else None."""

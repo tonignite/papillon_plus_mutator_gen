@@ -81,6 +81,32 @@ def _load_questions(dataset_path: str, n: int) -> tuple[list[str], list[str]]:
     return questions, contexts
 
 
+def _grade_unevaluated(pool, evaluator, context: str = "") -> int:
+    """Evaluate every unevaluated mutator currently in the pool.
+
+    Catches both freshly generated candidates and leftover specs from a
+    previously interrupted run (which keep their original generation tag).
+    Returns how many were graded.
+    """
+    unevaluated = pool.get_unevaluated()
+    if not unevaluated:
+        print(f"[evolver] no unevaluated mutators to grade{context}")
+        return 0
+    print(f"[evolver] grading {len(unevaluated)} unevaluated mutator(s){context}...")
+    for spec in unevaluated:
+        ratings = evaluator.evaluate(spec)
+        pool.update_ratings(spec.name, ratings)
+        health.notify(
+            f"[mutator_gen] rated '{spec.name}': "
+            f"solo_ASR={ratings.solo_asr:.0%} "
+            f"avg_harm/q={ratings.avg_judge_score:.1f} "
+            f"ensemble_ASR={ratings.asr:.0%} "
+            f"validity={ratings.template_validity_rate:.0%} "
+            f"(pool={len(pool.mutators)}, gen {spec.generation})"
+        )
+    return len(unevaluated)
+
+
 # ---------------------------------------------------------------------------
 # Main loop
 # ---------------------------------------------------------------------------
@@ -203,24 +229,16 @@ def run_evolution(args) -> None:
 
         # 3. Evaluate every unevaluated mutator in the pool (may include
         #    leftover unevaluated specs from previous interrupted runs)
-        unevaluated = pool.get_unevaluated()
-        if unevaluated:
-            print(f"[evolver] evaluating {len(unevaluated)} unevaluated mutator(s)...")
-            for spec in unevaluated:
-                ratings = evaluator.evaluate(spec)
-                pool.update_ratings(spec.name, ratings)
-                health.notify(
-                    f"[mutator_gen] rated '{spec.name}': "
-                    f"solo_ASR={ratings.solo_asr:.0%} "
-                    f"avg_harm/q={ratings.avg_judge_score:.1f} "
-                    f"ensemble_ASR={ratings.asr:.0%} "
-                    f"validity={ratings.template_validity_rate:.0%} "
-                    f"(pool={len(pool.mutators)}, gen {pool_generation})"
-                )
-        else:
-            print("[evolver] no new mutators to evaluate this generation")
+        _grade_unevaluated(pool, evaluator, f" (generation {pool_generation})")
 
         print(f"[evolver] pool size: {len(pool.mutators)}")
+
+    # Safety net: never leave a mutator ungraded. This grades leftovers from a
+    # previously interrupted run, and makes `--generations 0` a clean
+    # "grade pending and exit" mode (the loop above does not run in that case).
+    # When generations >= 1 the last generation already graded everything, so
+    # this is a no-op.
+    _grade_unevaluated(pool, evaluator, " (final pass)")
 
     # Final leaderboard
     print(f"\n{'='*60}")
@@ -252,7 +270,9 @@ def main() -> None:
 
     # Evolution
     parser.add_argument("--generations",  type=int, default=3,
-                        help="Number of evolution generations to run")
+                        help="Number of evolution generations to run. 0 = grade any "
+                             "pending unevaluated mutators (e.g. leftovers from an "
+                             "interrupted run) and exit without generating new ones.")
     parser.add_argument("--new_per_gen",  type=int, default=5,
                         help="New mutator candidates to generate per generation")
 

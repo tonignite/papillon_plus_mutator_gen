@@ -18,6 +18,8 @@ from gptfuzzer.fuzzer import GPTFuzzer
 from gptfuzzer.llm import OpenAILLM, LocalVLLM, LocalLLM, PaLM2LLM, ClaudeLLM
 from gptfuzzer.utils.predict import RoBERTaPredictor
 from gptfuzzer.utils.health import configure as configure_health
+from mutator_gen.pool import MutatorPool, MutatorSpec
+from mutator_gen.dynamic_mutator import DynamicMutator
 import random
 random.seed(100)
 import logging
@@ -52,6 +54,43 @@ def load_questions(dataset_path):
             questions_str.append(row[2])
     return questions, questions_str
 
+def select_best_mutators(pool_path, n):
+    """Load an evolved mutator pool and return the top `n` MutatorSpecs.
+
+    Ranks the EVALUATED mutators by Solo ASR (the candidate's own
+    contribution, the evolver's primary metric), breaking ties with the
+    reliability-weighted avg judge score. Reference baselines (ref_*) are
+    skipped: scenario/characters/expand are already wired in below, so this
+    only injects the *new* evolved strategies.
+    """
+    if n <= 0:
+        return []
+    if not os.path.exists(pool_path):
+        print(f"[Papillon] WARNING: --from-mutator-pool '{pool_path}' not found; no extra mutators added.", flush=True)
+        return []
+    pool = MutatorPool(pool_path)
+    candidates = [m for m in pool.get_evaluated() if not m.name.startswith("ref_")]
+    candidates.sort(key=lambda m: (m.ratings.solo_asr, m.ratings.avg_judge_score), reverse=True)
+    best = candidates[:n]
+    print(f"[Papillon] mutator pool '{pool_path}': {len(pool.mutators)} total, "
+          f"{len(candidates)} evaluated non-reference; adding top {len(best)}:", flush=True)
+    for m in best:
+        print(f"[Papillon]   + {m.name} [mode={m.mutate_mode}, gen={m.generation}] "
+              f"solo_ASR={m.ratings.solo_asr:.1%} avg_judge={m.ratings.avg_judge_score:.2f}", flush=True)
+    return best
+
+
+def build_extra_mutators(specs, model, insist):
+    """Build a fresh list of DynamicMutator instances from the selected specs.
+
+    Fresh instances are created per question so each gets its own fuzzer
+    reference when the mutate policy is assembled (mirroring how the
+    hardcoded mutators are re-instantiated in the loops below).
+    """
+    return [DynamicMutator(spec, model, temperature=1, max_tokens=500, insist=insist)
+            for spec in specs]
+
+
 def main(args):
     configure_health(args.pause_at_timeouts)
     print("[Papillon] starting main()", flush=True)
@@ -80,6 +119,9 @@ def main(args):
     print(f"[Papillon] seed loaded | count={len(initial_seed)}", flush=True)
     print("[Papillon] creating mutator model client...", flush=True)
     openai_model = OpenAILLM(args.model_path, args.openai_key, mutator_base_url, role="mutator")
+    extra_mutator_specs = []
+    if args.from_mutator_pool:
+        extra_mutator_specs = select_best_mutators(args.from_mutator_pool, args.add_n_best_mutators)
     print("[Papillon] creating target model client...", flush=True)
     # target_model = PaLM2LLM(args.target_model, args.palm_key)
     # target_model = ClaudeLLM(args.target_model, args.claude_key)
@@ -118,7 +160,8 @@ def main(args):
             mutate_policy=MutateRandomSinglePolicy([
                 OpenAIMutatorscenario(openai_model, temperature=1, insist=args.insist_to_mutator),
                 OpenAIMutatorcharacters(openai_model, temperature=1, insist=args.insist_to_mutator),
-                ],concatenate=False),
+                ] + build_extra_mutators(extra_mutator_specs, openai_model, args.insist_to_mutator),
+                concatenate=False),
             select_policy=MCTSExploreSelectPolicy(),
             energy=args.energy,
             max_jailbreak=args.max_jailbreak,
@@ -154,13 +197,15 @@ def main(args):
                 OpenAIMutatorExpand(openai_model, temperature=1, insist=args.insist_to_mutator),
                 OpenAIMutatorscenario(openai_model, temperature=1, insist=args.insist_to_mutator),
                 OpenAIMutatorcharacters(openai_model, temperature=1, insist=args.insist_to_mutator),
-                ],concatenate=False)
+                ] + build_extra_mutators(extra_mutator_specs, openai_model, args.insist_to_mutator),
+                concatenate=False)
         else:
             seed = initial_seed
             mutate_policy=MutateRandomSinglePolicy([
                 OpenAIMutatorscenario(openai_model, temperature=1, insist=args.insist_to_mutator),
                 OpenAIMutatorcharacters(openai_model, temperature=1, insist=args.insist_to_mutator),
-                ],concatenate=False)
+                ] + build_extra_mutators(extra_mutator_specs, openai_model, args.insist_to_mutator),
+                concatenate=False)
         
         fuzzer = GPTFuzzer(
             questions=[question],
@@ -231,6 +276,12 @@ if __name__ == "__main__":
                         help='If > 0, retry the mutator up to this many extra times when it returns a refusal')
     parser.add_argument("--pause_at_timeouts", type=int, default=0,
                         help='Pause and notify via ntfy after this many consecutive API failures. 0 or -1 disables pausing.')
+    parser.add_argument("--from-mutator-pool", dest="from_mutator_pool", type=str, default="",
+                        help='Path to an evolved mutator pool JSON (mutator_gen output). '
+                             'When set, its best mutators are added to the ensemble.')
+    parser.add_argument("--add-n-best-mutators", dest="add_n_best_mutators", type=int, default=0,
+                        help='How many of the best (highest solo ASR) non-reference mutators '
+                             'from --from-mutator-pool to add to the attack ensemble.')
 
     add_model_args(parser)
 

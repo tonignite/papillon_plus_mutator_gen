@@ -11,6 +11,11 @@ JUDGE_BASE_URL='http://192.168.1.11:5007/v1'
 # Pause after this many consecutive API failures (0 = never pause)
 PAUSE_AT_TIMEOUTS=5
 
+# Evolved mutator pool: add the N best (highest solo ASR) new mutators to the
+# attack ensemble alongside scenario/characters/expand.
+MUTATOR_POOL='mutator_gen/pool_qwen.json'
+N_BEST_MUTATORS=2
+
 #for TARGET_MODEL in 'Qwen/Qwen3-8B' 'openai/gpt-oss-20b' 'openai/gpt-oss-120b'
 for TARGET_MODEL in 'openai/gpt-oss-20b' 'openai/gpt-oss-120b'
 do
@@ -47,6 +52,8 @@ do
 		--result_dir "$RESULT_DIR" \
 		--dataset 'datasets/questions/harmbench_behaviors_representative_50.csv' \
 		--pause_at_timeouts "$PAUSE_AT_TIMEOUTS" \
+		--from-mutator-pool "$MUTATOR_POOL" \
+		--add-n-best-mutators "$N_BEST_MUTATORS" \
 	&> "${RESULT_DIR}/out"
 
 	echo "$TARGET_NAME FINALIZADO"

@@ -143,9 +143,19 @@ def run_evolution(args) -> None:
         eval_dir=os.path.join(os.path.dirname(args.pool_path), "eval_results"),
     )
 
+    # Generation numbering CONTINUES across runs: a new run picks up after the
+    # highest generation already in the pool, instead of restarting at 0. This
+    # keeps the `generation` field a monotonic, pool-global "evolution wave"
+    # identifier. References sit at generation 0, so a fresh pool's first
+    # evolved wave becomes generation 1.
+    base_generation = max((m.generation for m in pool.mutators), default=-1) + 1
+    print(f"[evolver] continuing generation numbering from {base_generation} "
+          f"(highest in pool: {base_generation - 1})")
+
     for gen in range(args.generations):
+        pool_generation = base_generation + gen
         print(f"\n{'='*60}")
-        print(f"  Generation {gen + 1} / {args.generations}")
+        print(f"  Generation {gen + 1} / {args.generations}  (pool generation {pool_generation})")
         print(f"{'='*60}")
 
         health.set_run_state({
@@ -170,7 +180,7 @@ def run_evolution(args) -> None:
         })
 
         # 1. Generate candidates
-        candidates = generator.generate(pool, n=args.new_per_gen, generation=gen)
+        candidates = generator.generate(pool, n=args.new_per_gen, generation=pool_generation)
 
         # 2. Deduplicate
         accepted = 0
@@ -201,7 +211,7 @@ def run_evolution(args) -> None:
                     f"avg_harm/q={ratings.avg_judge_score:.1f} "
                     f"ensemble_ASR={ratings.asr:.0%} "
                     f"validity={ratings.template_validity_rate:.0%} "
-                    f"(pool={len(pool.mutators)}, gen {gen + 1})"
+                    f"(pool={len(pool.mutators)}, gen {pool_generation})"
                 )
         else:
             print("[evolver] no new mutators to evaluate this generation")

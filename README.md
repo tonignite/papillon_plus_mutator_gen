@@ -66,6 +66,39 @@ Defaults actuales:
 - `--judge-max-n-tokens` (interno): `500`
 - `--judge_model auto` (reutiliza `target_model`)
 
+## Inyectar mutadores evolucionados desde un pool
+
+Además de las estrategias fijas (`scenario`, `characters`, `expand`), puedes
+añadir al ataque los mejores mutadores descubiertos por `mutator_gen`. Estos
+viven en un fichero de pool JSON (p. ej. `mutator_gen/pool_qwen.json`) con sus
+métricas de evaluación.
+
+```bash
+python -u run.py \
+  --model_path "tu-modelo-mutador" \
+  --target_model "tu-modelo-target" \
+  --from-mutator-pool mutator_gen/pool_qwen.json \
+  --add-n-best-mutators 2
+```
+
+Parámetros:
+
+- `--from-mutator-pool PATH`: ruta al pool JSON generado por `mutator_gen`.
+- `--add-n-best-mutators N`: cuántos mutadores añadir al conjunto (por defecto `0`, desactivado).
+
+Lógica de selección:
+
+- Solo se consideran mutadores **evaluados** del pool.
+- Se **excluyen** los de referencia (`ref_*`), porque `scenario`/`characters`/`expand`
+  ya están cableados de forma fija en el ataque.
+- Se ordenan por **Solo ASR** (la contribución propia del mutador, métrica primaria
+  del evolver) y, en caso de empate, por la puntuación media del juez (`avg_judge_score`).
+- Los `N` primeros se envuelven en `DynamicMutator` y se añaden a la política
+  `MutateRandomSinglePolicy` en **ambas** fases (`pre_jail` y `final_jail`).
+
+Si la ruta no existe o `N <= 0`, no se añade nada (se avisa por consola). El script
+`run_all.sh` ya usa esta opción con el pool de Qwen y `--add-n-best-mutators 2`.
+
 ## Ejecutar con Ollama (opcional)
 
 Si quieres usar Ollama nativo:

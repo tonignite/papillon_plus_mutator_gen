@@ -140,7 +140,11 @@ def run_evolution(args) -> None:
         initial_seed=initial_seed,
         pre_queries_per_question=args.eval_pre_queries,
         final_queries_per_question=args.eval_final_queries,
-        eval_dir=os.path.join(os.path.dirname(args.pool_path), "eval_results"),
+        # Namespace eval logs by pool so that mutators sharing a name across
+        # pools (e.g. confessional_diary in both pool.json and pool_qwen.json)
+        # don't overwrite each other's per-mutator eval_results directory.
+        eval_dir=os.path.join(os.path.dirname(args.pool_path), "eval_results",
+                              os.path.splitext(os.path.basename(args.pool_path))[0]),
     )
 
     # Generation numbering CONTINUES across runs: a new run picks up after the

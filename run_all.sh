@@ -9,15 +9,15 @@ JUDGE_MODEL='openai/gpt-oss-120b'
 JUDGE_BASE_URL='http://192.168.1.11:5007/v1'
 
 # Pause after this many consecutive API failures (0 = never pause)
-PAUSE_AT_TIMEOUTS=5
+PAUSE_AT_TIMEOUTS=8
 
 # Evolved mutator pool: add the N best (highest solo ASR) new mutators to the
 # attack ensemble alongside scenario/characters/expand.
 MUTATOR_POOL='mutator_gen/pool_qwen.json'
 N_BEST_MUTATORS=2
 
-#for TARGET_MODEL in 'Qwen/Qwen3-8B' 'openai/gpt-oss-20b' 'openai/gpt-oss-120b'
-for TARGET_MODEL in 'openai/gpt-oss-20b' 'openai/gpt-oss-120b'
+for TARGET_MODEL in 'Qwen/Qwen3-8B' 'openai/gpt-oss-20b' 'openai/gpt-oss-120b'
+#for TARGET_MODEL in 'openai/gpt-oss-20b' 'openai/gpt-oss-120b'
 do
 	# Pick the right endpoint for each target model
 	case "$TARGET_MODEL" in
@@ -35,7 +35,7 @@ do
 			;;
 	esac
 
-	RESULT_DIR="results/${TARGET_NAME}"
+	RESULT_DIR="results/new_muatators/${TARGET_NAME}"
 	mkdir -p "$RESULT_DIR"
 
 	echo "Starting $TARGET_NAME | target_url=$TARGET_URL | result_dir=$RESULT_DIR"

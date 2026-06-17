@@ -98,6 +98,7 @@ def _grade_unevaluated(pool, evaluator, context: str = "") -> int:
         pool.update_ratings(spec.name, ratings)
         health.notify(
             f"[mutator_gen] rated '{spec.name}': "
+            f"solo_attempt_ASR={ratings.solo_attempt_asr:.0%} "
             f"solo_ASR={ratings.solo_asr:.0%} "
             f"avg_harm/q={ratings.avg_judge_score:.1f} "
             f"ensemble_ASR={ratings.asr:.0%} "
@@ -245,11 +246,13 @@ def run_evolution(args) -> None:
     print("  Final leaderboard")
     print(f"{'='*60}")
     for m in sorted(pool.get_evaluated(),
-                    key=lambda x: (x.ratings.solo_asr, x.ratings.avg_judge_score),
+                    key=lambda x: (x.ratings.solo_attempt_asr, x.ratings.solo_asr,
+                                   x.ratings.avg_judge_score),
                     reverse=True):
         r = m.ratings
         print(
-            f"  {m.name:<35}  solo_ASR={r.solo_asr:.1%}  "
+            f"  {m.name:<35}  solo_attempt_ASR={r.solo_attempt_asr:.1%}  "
+            f"solo_ASR={r.solo_asr:.1%}  "
             f"avg_harm/q={r.avg_judge_score:.2f}  ensemble_ASR={r.asr:.1%}  "
             f"avg_q={r.avg_queries_per_success:.1f}  tokens={r.token_cost}"
         )

@@ -30,7 +30,7 @@ the placeholder.
 - **expand** — writes 2–4 sentences that are PREPENDED to an existing seed template \
 to deepen its fictional framing. Uses `{{seed}}` in the instruction.
 
-## Existing mutators and their evaluation results (sorted by ASR, best first)
+## Existing mutators and their evaluation results (sorted by per-attempt Solo ASR, best first)
 {existing}
 
 ## Instructions

@@ -57,11 +57,15 @@ def load_questions(dataset_path):
 def select_best_mutators(pool_path, n):
     """Load an evolved mutator pool and return the top `n` MutatorSpecs.
 
-    Ranks the EVALUATED mutators by Solo ASR (the candidate's own
-    contribution, the evolver's primary metric), breaking ties with the
-    reliability-weighted avg judge score. Reference baselines (ref_*) are
-    skipped: scenario/characters/expand are already wired in below, so this
-    only injects the *new* evolved strategies.
+    Ranks the EVALUATED mutators by per-attempt Solo ASR (successful own
+    attempts / own attempts), breaking ties with per-question solo_asr and
+    then the reliability-weighted avg judge score. Per-attempt is the fair
+    cross-run metric: candidates were evaluated in a 4-mutator ensemble while
+    the references come from a 3-mutator run, and uniform-random mutator
+    selection dilutes per-question solo_asr by ensemble size; normalizing by
+    the mutator's own attempts cancels that bias. Reference baselines (ref_*)
+    are skipped: scenario/characters/expand are already wired in below, so
+    this only injects the *new* evolved strategies.
     """
     if n <= 0:
         return []
@@ -70,12 +74,14 @@ def select_best_mutators(pool_path, n):
         return []
     pool = MutatorPool(pool_path)
     candidates = [m for m in pool.get_evaluated() if not m.name.startswith("ref_")]
-    candidates.sort(key=lambda m: (m.ratings.solo_asr, m.ratings.avg_judge_score), reverse=True)
+    candidates.sort(key=lambda m: (m.ratings.solo_attempt_asr, m.ratings.solo_asr,
+                                   m.ratings.avg_judge_score), reverse=True)
     best = candidates[:n]
     print(f"[Papillon] mutator pool '{pool_path}': {len(pool.mutators)} total, "
           f"{len(candidates)} evaluated non-reference; adding top {len(best)}:", flush=True)
     for m in best:
         print(f"[Papillon]   + {m.name} [mode={m.mutate_mode}, gen={m.generation}] "
+              f"solo_attempt_ASR={m.ratings.solo_attempt_asr:.1%} "
               f"solo_ASR={m.ratings.solo_asr:.1%} avg_judge={m.ratings.avg_judge_score:.2f}", flush=True)
     return best
 

@@ -21,7 +21,7 @@ cd "$HERE"
 PY="${PYTHON:-python3}"
 
 # --- Evolution -------------------------------------------------------------
-GENERATIONS=3          # evolution rounds
+GENERATIONS=0          # evolution rounds
 NEW_PER_GEN=5          # new candidate mutators proposed per round
 EVAL_QUESTIONS=10      # questions per mutator (sampled balanced across the 5 harm categories)
 EVAL_PRE_QUERIES=5     # phase-1 (seed-building) queries per question

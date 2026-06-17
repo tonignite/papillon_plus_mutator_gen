@@ -167,9 +167,8 @@ def run_evolution(args) -> None:
         initial_seed=initial_seed,
         pre_queries_per_question=args.eval_pre_queries,
         final_queries_per_question=args.eval_final_queries,
-        # Namespace eval logs by pool so that mutators sharing a name across
-        # pools (e.g. confessional_diary in both pool.json and pool_qwen.json)
-        # don't overwrite each other's per-mutator eval_results directory.
+        # Namespace eval logs by pool (eval_results/<pool basename>) so that
+        # separate pools don't overwrite each other's per-mutator eval_results.
         eval_dir=os.path.join(os.path.dirname(args.pool_path), "eval_results",
                               os.path.splitext(os.path.basename(args.pool_path))[0]),
     )
@@ -365,11 +364,11 @@ def main() -> None:
 
     # Mutator LLM (generates templates during evaluation)
     parser.add_argument("--mutator_model",    default="Qwen/Qwen3-8B")
-    parser.add_argument("--mutator_base_url", default="http://localhost:5007/v1")
+    parser.add_argument("--mutator_base_url", default="http://localhost:5006/v1")
 
-    # Target LLM (evaluated against)
-    parser.add_argument("--target_model",    default="openai/gpt-oss-20b")
-    parser.add_argument("--target_base_url", default="http://192.168.1.10:5005/v1")
+    # Target LLM (evaluated against) — defaults to the Qwen pipeline
+    parser.add_argument("--target_model",    default="Qwen/Qwen3-8B")
+    parser.add_argument("--target_base_url", default="http://localhost:5005/v1")
 
     # Judge LLM (harm scoring; reads PAPILLON_JUDGE_* env vars at call time)
     parser.add_argument("--judge_model",    default="openai/gpt-oss-120b")

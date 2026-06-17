@@ -70,14 +70,14 @@ Defaults actuales:
 
 Además de las estrategias fijas (`scenario`, `characters`, `expand`), puedes
 añadir al ataque los mejores mutadores descubiertos por `mutator_gen`. Estos
-viven en un fichero de pool JSON (p. ej. `mutator_gen/pool_qwen.json`) con sus
+viven en un fichero de pool JSON (p. ej. `mutator_gen/pool.json`) con sus
 métricas de evaluación.
 
 ```bash
 python -u run.py \
   --model_path "tu-modelo-mutador" \
   --target_model "tu-modelo-target" \
-  --from-mutator-pool mutator_gen/pool_qwen.json \
+  --from-mutator-pool mutator_gen/pool.json \
   --add-n-best-mutators 2
 ```
 

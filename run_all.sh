@@ -13,7 +13,7 @@ PAUSE_AT_TIMEOUTS=8
 
 # Evolved mutator pool: add the N best (highest solo ASR) new mutators to the
 # attack ensemble alongside scenario/characters/expand.
-MUTATOR_POOL='mutator_gen/pool_qwen.json'
+MUTATOR_POOL='mutator_gen/pool.json'
 N_BEST_MUTATORS=2
 
 for TARGET_MODEL in 'Qwen/Qwen3-8B' 'openai/gpt-oss-20b' 'openai/gpt-oss-120b'

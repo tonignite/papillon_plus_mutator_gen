@@ -18,8 +18,8 @@ skipped here — they are (re)graded by grade_pool_from_results.py.
 
 Usage:
     python -m mutator_gen.backfill_solo_attempt_asr \
-        --pool_path mutator_gen/pool_qwen.json \
-        --eval_dir  mutator_gen/eval_results/pool_qwen
+        --pool_path mutator_gen/pool.json \
+        --eval_dir  mutator_gen/eval_results/pool
 """
 import argparse
 import glob
@@ -99,8 +99,8 @@ def backfill_one(cand_dir: str) -> tuple[int, int]:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--pool_path", default="mutator_gen/pool_qwen.json")
-    ap.add_argument("--eval_dir", default="mutator_gen/eval_results/pool_qwen")
+    ap.add_argument("--pool_path", default="mutator_gen/pool.json")
+    ap.add_argument("--eval_dir", default="mutator_gen/eval_results/pool")
     args = ap.parse_args()
 
     pool = MutatorPool(args.pool_path)

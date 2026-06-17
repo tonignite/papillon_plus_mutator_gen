@@ -18,11 +18,11 @@ reliability-weighted avg harm/question (best harm per question over ALL
 questions, 0 when that mutator never passed RoBERTa on a question).
 
 Usage:
-    python -m mutator_gen.grade_pool_from_results [--results_dir results/20b]
+    python -m mutator_gen.grade_pool_from_results [--results_dir results/Qwen]
                                                   [--pool_path mutator_gen/pool.json]
 
 Pick the results dir whose TARGET matches the mutator_gen target so the
-baselines are comparable (default results/20b == target gpt-oss-20b).
+baselines are comparable (default results/Qwen == target Qwen3-8B).
 """
 import argparse
 import glob
@@ -135,7 +135,7 @@ def grade(results_dir: str) -> tuple[dict[str, MutatorRatings], int, int]:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--results_dir", default="results/20b",
+    ap.add_argument("--results_dir", default="results/Qwen",
                     help="Previous run dir; its TARGET should match the mutator_gen target")
     ap.add_argument("--pool_path", default="mutator_gen/pool.json")
     args = ap.parse_args()

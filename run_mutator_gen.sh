@@ -1,19 +1,17 @@
 #!/usr/bin/env bash
 #
-# run_mutator_gen_qwen.sh - launch the mutator_gen evolution loop AGAINST QWEN.
+# run_mutator_gen.sh - launch the mutator_gen evolution loop AGAINST QWEN.
 #
-# Same machinery as run_mutator_gen.sh, but the model under attack is the local
-# Qwen3-8B (the 20b proved too resilient: 0% ASR / near-zero avg harm). Keeping a
-# SEPARATE pool file (pool_qwen.json) means the Qwen evolution is not polluted by
-# the grades baked in against the 20b target.
+# The model under attack is the local Qwen3-8B (the 20b proved too resilient:
+# 0% ASR / near-zero avg harm, now archived under archive/mutator_gen_20b/).
 #
 # Note: mutator (:5006) and target (:5005) are both Qwen3-8B but run as two
 # separate local instances — the model attacks itself, on its own server so the
 # two roles don't contend and responses stay fast. Deliberate, valid red-team setup.
 #
-# Edit the variables below and run:  ./run_mutator_gen_qwen.sh
+# Edit the variables below and run:  ./run_mutator_gen.sh
 # Any extra CLI args are forwarded to the evolver, e.g.:
-#   ./run_mutator_gen_qwen.sh --generations 1
+#   ./run_mutator_gen.sh --generations 1
 #
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -57,7 +55,7 @@ PAUSE_AT_TIMEOUTS=5    # pause+notify after N consecutive API failures (0 disabl
 POLL_INTERVAL=5        # seconds between checks of papillon.pause while paused
 
 # --- Misc ------------------------------------------------------------------
-POOL_PATH="mutator_gen/pool_qwen.json"
+POOL_PATH="mutator_gen/pool.json"
 DATASET="datasets/questions/harmbench_behaviors_representative_50.csv"
 SEED_PATH="datasets/prompts/empty.csv"
 DEVICE="cuda:0"

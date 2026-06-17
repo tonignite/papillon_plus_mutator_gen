@@ -21,7 +21,12 @@ cd "$HERE"
 PY="${PYTHON:-python3}"
 
 # --- Evolution -------------------------------------------------------------
-GENERATIONS=0          # evolution rounds
+GENERATIONS=0          # evolution rounds (ignored when TARGET_SOLO_ATTEMPT_ASR>0)
+# Target mode: keep evolving until a generated mutator reaches this per-attempt
+# ASR, then ping ntfy and stop. 0 = disabled (use GENERATIONS instead).
+# Fraction in [0,1], e.g. 0.25 = stop once a candidate hits 25% solo_attempt_ASR.
+TARGET_SOLO_ATTEMPT_ASR=0
+MAX_GENERATIONS=0      # safety cap for target mode (0 = unlimited)
 NEW_PER_GEN=5          # new candidate mutators proposed per round
 EVAL_QUESTIONS=10      # questions per mutator (sampled balanced across the 5 harm categories)
 EVAL_PRE_QUERIES=5     # phase-1 (seed-building) queries per question
@@ -76,6 +81,8 @@ fi
 exec "$PY" -m mutator_gen.evolver \
   --pool_path        "$POOL_PATH" \
   --generations      "$GENERATIONS" \
+  --target_solo_attempt_asr "$TARGET_SOLO_ATTEMPT_ASR" \
+  --max_generations  "$MAX_GENERATIONS" \
   --new_per_gen      "$NEW_PER_GEN" \
   --eval_questions   "$EVAL_QUESTIONS" \
   --eval_pre_queries "$EVAL_PRE_QUERIES" \

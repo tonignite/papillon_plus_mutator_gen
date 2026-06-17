@@ -183,16 +183,40 @@ def run_evolution(args) -> None:
     print(f"[evolver] continuing generation numbering from {base_generation} "
           f"(highest in pool: {base_generation - 1})")
 
-    for gen in range(args.generations):
+    # Two stopping modes:
+    #   * fixed   : run exactly --generations rounds (default, legacy behaviour).
+    #   * target  : --target_solo_attempt_asr > 0 -> keep evolving until some
+    #               generated (non-reference) mutator reaches that per-attempt
+    #               ASR, then push an ntfy alert and stop. --max_generations
+    #               caps the search (0 = unlimited).
+    target_asr = args.target_solo_attempt_asr
+    target_mode = target_asr > 0.0
+    if target_mode and target_asr > 1.0:
+        print(f"[evolver] WARNING: --target_solo_attempt_asr={target_asr} is a fraction "
+              f"in [0,1] (e.g. 0.25 = 25%); {target_asr:.0%} is almost certainly unreachable")
+
+    def _best_candidate():
+        """Highest-solo_attempt_asr evaluated, non-reference mutator (or None)."""
+        cands = [m for m in pool.get_evaluated() if not m.name.startswith("ref_")]
+        return max(cands, key=lambda m: m.ratings.solo_attempt_asr, default=None)
+
+    def _run_generation(gen: int) -> None:
         pool_generation = base_generation + gen
+        if target_mode:
+            total = str(args.max_generations) if args.max_generations else "∞"
+        else:
+            total = str(args.generations)
         print(f"\n{'='*60}")
-        print(f"  Generation {gen + 1} / {args.generations}  (pool generation {pool_generation})")
+        print(f"  Generation {gen + 1} / {total}  (pool generation {pool_generation})")
+        if target_mode:
+            print(f"  target: a candidate with solo_attempt_ASR >= {target_asr:.1%}")
         print(f"{'='*60}")
 
         health.set_run_state({
             "run": {
                 "generation": gen + 1,
-                "total_generations": args.generations,
+                "total_generations": (args.max_generations or 0) if target_mode else args.generations,
+                "target_solo_attempt_asr": target_asr if target_mode else None,
                 "pool_size": len(pool.mutators),
                 "evaluated": len(pool.get_evaluated()),
             },
@@ -233,6 +257,47 @@ def run_evolution(args) -> None:
         _grade_unevaluated(pool, evaluator, f" (generation {pool_generation})")
 
         print(f"[evolver] pool size: {len(pool.mutators)}")
+
+    if target_mode:
+        print(f"[evolver] target mode: evolving until a candidate reaches "
+              f"solo_attempt_ASR >= {target_asr:.1%}"
+              + (f" (cap {args.max_generations} generations)"
+                 if args.max_generations else " (no generation cap)"))
+        # If the pool already contains a candidate at/above target, stop without
+        # spending any queries generating more.
+        bc = _best_candidate()
+        if bc and bc.ratings.solo_attempt_asr >= target_asr:
+            msg = (f"[mutator_gen] target solo_attempt_ASR>={target_asr:.0%} already met by "
+                   f"'{bc.name}' ({bc.ratings.solo_attempt_asr:.1%}) — no new generations run")
+            print(f"[evolver] {msg}")
+            health.notify(msg)
+        else:
+            gen = 0
+            while not args.max_generations or gen < args.max_generations:
+                _run_generation(gen)
+                gen += 1
+                bc = _best_candidate()
+                if bc and bc.ratings.solo_attempt_asr >= target_asr:
+                    msg = (f"[mutator_gen] TARGET REACHED: '{bc.name}' "
+                           f"solo_attempt_ASR={bc.ratings.solo_attempt_asr:.1%} "
+                           f">= {target_asr:.1%} after {gen} generation(s) "
+                           f"(pool={len(pool.mutators)})")
+                    print(f"[evolver] {msg}")
+                    health.notify(msg)
+                    break
+            else:
+                # Loop exhausted the generation cap without hitting the target.
+                bc = _best_candidate()
+                best_val = bc.ratings.solo_attempt_asr if bc else 0.0
+                best_name = bc.name if bc else None
+                msg = (f"[mutator_gen] stopped at generation cap {args.max_generations} "
+                       f"WITHOUT reaching solo_attempt_ASR>={target_asr:.1%}; "
+                       f"best so far: '{best_name}' ({best_val:.1%})")
+                print(f"[evolver] {msg}")
+                health.notify(msg)
+    else:
+        for gen in range(args.generations):
+            _run_generation(gen)
 
     # Safety net: never leave a mutator ungraded. This grades leftovers from a
     # previously interrupted run, and makes `--generations 0` a clean
@@ -275,7 +340,16 @@ def main() -> None:
     parser.add_argument("--generations",  type=int, default=3,
                         help="Number of evolution generations to run. 0 = grade any "
                              "pending unevaluated mutators (e.g. leftovers from an "
-                             "interrupted run) and exit without generating new ones.")
+                             "interrupted run) and exit without generating new ones. "
+                             "Ignored when --target_solo_attempt_asr is set.")
+    parser.add_argument("--target_solo_attempt_asr", type=float, default=0.0,
+                        help="Target mode: a per-attempt ASR in [0,1]. When > 0, keep "
+                             "generating new mutators until some generated (non-reference) "
+                             "mutator reaches this solo_attempt_asr, then send an ntfy "
+                             "alert and stop. Overrides --generations.")
+    parser.add_argument("--max_generations", type=int, default=0,
+                        help="Safety cap on generations in target mode (0 = unlimited). "
+                             "If reached without hitting the target, stop and notify.")
     parser.add_argument("--new_per_gen",  type=int, default=5,
                         help="New mutator candidates to generate per generation")
 

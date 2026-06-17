@@ -76,7 +76,11 @@ class MutatorGenerator:
                 )
                 raw = (response.choices[0].message.content or "").strip()
                 specs = self._parse(raw, generation)
-                print(f"[generator] parsed {len(specs)} valid specs")
+                print(f"[generator] parsed {len(specs)} valid specs:")
+                for s in specs:
+                    snippet = " ".join(s.system_prompt.split())[:200]
+                    print(f"[generator]   - {s.name} [{s.mutate_mode}]: {s.description}")
+                    print(f"[generator]       prompt: {snippet}{'…' if len(s.system_prompt) > 200 else ''}")
                 return specs
             except Exception as e:
                 sleep = min(10 * (2 ** attempt), 120)

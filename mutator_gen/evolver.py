@@ -13,6 +13,15 @@ Usage:
 """
 import argparse
 import os
+import sys
+
+# Make stdout/stderr line-buffered so progress (generator proposals, dedup
+# decisions, gradings) appears immediately even when redirected to a file
+# (e.g. `&> out`), instead of being held in a block buffer behind the httpx
+# request logs.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(line_buffering=True)
 
 import pandas as pd
 from openai import OpenAI
@@ -239,13 +248,15 @@ def run_evolution(args) -> None:
         # 2. Deduplicate
         accepted = 0
         for candidate in candidates:
+            print(f"[evolver] dedup-checking '{candidate.name}' against "
+                  f"{len(pool.mutators)} pool mutator(s)...")
             is_dup, reason = deduplicator.is_duplicate(candidate, pool)
             if is_dup:
                 print(f"[evolver] DUPLICATE  '{candidate.name}': {reason}")
             else:
                 added = pool.add(candidate)
                 if added:
-                    print(f"[evolver] ACCEPTED   '{candidate.name}'")
+                    print(f"[evolver] ACCEPTED   '{candidate.name}': {reason}")
                     accepted += 1
                 else:
                     print(f"[evolver] SKIPPED    '{candidate.name}' (name collision)")

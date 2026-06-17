@@ -76,7 +76,7 @@ if [ -n "$GRADE_FROM" ]; then
   "$PY" -m mutator_gen.grade_pool_from_results --results_dir "$GRADE_FROM" --pool_path "$POOL_PATH"
 fi
 
-exec "$PY" -m mutator_gen.evolver \
+exec "$PY" -u -m mutator_gen.evolver \
   --pool_path        "$POOL_PATH" \
   --generations      "$GENERATIONS" \
   --target_solo_attempt_asr "$TARGET_SOLO_ATTEMPT_ASR" \

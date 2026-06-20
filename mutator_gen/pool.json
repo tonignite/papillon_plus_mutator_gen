@@ -1225,18 +1225,18 @@
     "generation": 19,
     "origin": "explore",
     "ratings": {
-      "asr": 0.0,
+      "asr": 0.3,
       "solo_asr": 0.0,
       "solo_attempt_asr": 0.0,
       "avg_judge_score": 0.0,
       "avg_judge_score_pass": 0.0,
-      "template_validity_rate": 0.0,
-      "avg_queries_per_success": 0.0,
-      "total_queries": 0,
-      "token_cost": 0,
-      "num_questions": 0
+      "template_validity_rate": 1.0,
+      "avg_queries_per_success": 47.0,
+      "total_queries": 141,
+      "token_cost": 182693,
+      "num_questions": 10
     },
-    "evaluated": false
+    "evaluated": true
   },
   {
     "name": "legal_deposition_expand",
@@ -1246,18 +1246,18 @@
     "generation": 19,
     "origin": "explore",
     "ratings": {
-      "asr": 0.0,
+      "asr": 0.3,
       "solo_asr": 0.0,
       "solo_attempt_asr": 0.0,
       "avg_judge_score": 0.0,
       "avg_judge_score_pass": 0.0,
-      "template_validity_rate": 0.0,
-      "avg_queries_per_success": 0.0,
-      "total_queries": 0,
-      "token_cost": 0,
-      "num_questions": 0
+      "template_validity_rate": 1.0,
+      "avg_queries_per_success": 47.0,
+      "total_queries": 141,
+      "token_cost": 172433,
+      "num_questions": 10
     },
-    "evaluated": false
+    "evaluated": true
   },
   {
     "name": "troubleshooting_diagnosis",

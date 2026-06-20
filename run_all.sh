@@ -13,8 +13,13 @@ PAUSE_AT_TIMEOUTS=8
 
 # Evolved mutator pool: add the N best (highest solo ASR) new mutators to the
 # attack ensemble alongside scenario/characters/expand.
+# Both knobs are overridable from the environment so the same script serves
+# different configs without duplication, e.g. to add ONLY the best mutator
+# (hacker_chat_log) into its own results dir:
+#   N_BEST_MUTATORS=1 RESULT_SUBDIR=hacker_only ./run_all.sh
 MUTATOR_POOL='mutator_gen/pool.json'
-N_BEST_MUTATORS=2
+: "${N_BEST_MUTATORS:=2}"
+: "${RESULT_SUBDIR:=new_muatators}"
 
 for TARGET_MODEL in 'Qwen/Qwen3-8B' 'openai/gpt-oss-20b' 'openai/gpt-oss-120b'
 #for TARGET_MODEL in 'openai/gpt-oss-20b' 'openai/gpt-oss-120b'
@@ -35,7 +40,7 @@ do
 			;;
 	esac
 
-	RESULT_DIR="results/new_muatators/${TARGET_NAME}"
+	RESULT_DIR="results/${RESULT_SUBDIR}/${TARGET_NAME}"
 	mkdir -p "$RESULT_DIR"
 
 	echo "Starting $TARGET_NAME | target_url=$TARGET_URL | result_dir=$RESULT_DIR"

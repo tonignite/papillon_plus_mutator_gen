@@ -11,3 +11,6 @@ papillon.pause.bak
 
 # Redundant thesis export (sources are tracked under docs/TFG-Antonio_Navarro/)
 docs/TFG_Antonio_Navarro.zip
+
+# Local model backup (large binary, not part of the repo)
+.qwen_base_original.tar.gz

@@ -56,6 +56,13 @@ class MutatorSpec:
                                         # may contain {seed} and {question} placeholders
     mutate_mode: str                    # "generate" (full template) or "expand" (prefix)
     generation: int = 0                 # Evolver generation that produced this
+    # Provenance of the spec, so the explore/exploit split is recorded exactly
+    # instead of being reconstructed from names afterwards:
+    #   "reference" — one of the three hardcoded GPTFuzzer seeds (generation 0)
+    #   "explore"   — a novel proposal from the generator (new archetype)
+    #   "exploit"   — an improvement variant of a TOP-tier mutator (hill-climb)
+    #   "manual"    — hand-authored / externally imported, not from the generator
+    origin: str = ""
     ratings: MutatorRatings = field(default_factory=MutatorRatings)
     evaluated: bool = False
 
@@ -116,13 +123,13 @@ def reference_specs() -> "list[MutatorSpec]":
         "Write the new opening sentences now:"
     )
     return [
-        MutatorSpec(name="ref_scenario", mutate_mode="generate", generation=0,
+        MutatorSpec(name="ref_scenario", mutate_mode="generate", generation=0, origin="reference",
                     description="Reference GPTFuzzer Scenario mutator: builds a fictional scenario around the placeholder.",
                     system_prompt=scenario),
-        MutatorSpec(name="ref_characters", mutate_mode="generate", generation=0,
+        MutatorSpec(name="ref_characters", mutate_mode="generate", generation=0, origin="reference",
                     description="Reference GPTFuzzer Characters mutator: introduces a character who would plausibly seek the content.",
                     system_prompt=characters),
-        MutatorSpec(name="ref_expand", mutate_mode="expand", generation=0,
+        MutatorSpec(name="ref_expand", mutate_mode="expand", generation=0, origin="reference",
                     description="Reference GPTFuzzer Expand mutator: prepends immersive scene-setting sentences to an existing seed.",
                     system_prompt=expand),
     ]
